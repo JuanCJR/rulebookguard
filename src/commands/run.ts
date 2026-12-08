@@ -73,9 +73,11 @@ Commands:
   mcp [--project <dir>]                              MCP server over stdio with rules_for, rules_show, contexts,
                                                      rules_list, rules_search, rules_affected and lint;
                                                      --project: directory to find the rulebook from (default: cwd)
-  site:generate [--out <dir>] [--base <path>]        build the read-only static site of the rulebook (alias: site);
-                                                     --out: output directory (default: site), --base: URL path
-  site:run [--out <dir>] [--base <path>] [--port <n>]
+  site:generate [--out <dir>] [--base <path>] [--report <file>]
+                                                     build the read-only static site of the rulebook (alias: site);
+                                                     --out: output directory (default: site), --base: URL path,
+                                                     --report: a Playwright JSON report for the flow pages
+  site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]
                                                      build the site, then serve it on 127.0.0.1 until Ctrl+C;
                                                      --port: port to serve on (default: 4321)
                                                      site commands need @rulebookguard/site installed
@@ -103,7 +105,11 @@ const FLOWS_USAGE =
 const FLOW_USAGE =
   'rulebookguard flow show <id> [--json] | rulebookguard flow status <id> [--report <file>] [--json]';
 
-const SITE_OPTIONS: ParseArgsOptionsConfig = { out: { type: 'string' }, base: { type: 'string' } };
+const SITE_OPTIONS: ParseArgsOptionsConfig = {
+  out: { type: 'string' },
+  base: { type: 'string' },
+  report: { type: 'string' },
+};
 
 const COMMANDS: Record<string, CommandSpec> = {
   init: {
@@ -162,15 +168,15 @@ const COMMANDS: Record<string, CommandSpec> = {
   hook: { usage: 'rulebookguard hook', options: {} },
   mcp: { usage: 'rulebookguard mcp [--project <dir>]', options: { project: { type: 'string' } } },
   site: {
-    usage: 'rulebookguard site [--out <dir>] [--base <path>]',
+    usage: 'rulebookguard site [--out <dir>] [--base <path>] [--report <file>]',
     options: SITE_OPTIONS,
   },
   'site:generate': {
-    usage: 'rulebookguard site:generate [--out <dir>] [--base <path>]',
+    usage: 'rulebookguard site:generate [--out <dir>] [--base <path>] [--report <file>]',
     options: SITE_OPTIONS,
   },
   'site:run': {
-    usage: 'rulebookguard site:run [--out <dir>] [--base <path>] [--port <n>]',
+    usage: 'rulebookguard site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]',
     options: { ...SITE_OPTIONS, port: { type: 'string' } },
   },
   lint: {
@@ -222,6 +228,7 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
       base: values.base as string | undefined,
       serve: name === 'site:run',
       port: sitePort(values.port as string | undefined, spec.usage),
+      report: values.report as string | undefined,
     });
     return EXIT_OK;
   }

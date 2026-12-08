@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { findMisplacedMarkers, findRuleRegions, findRuleTags } from '../../src/index.ts';
+import {
+  findFlowMarkers,
+  findMisplacedFlowMarkers,
+  findMisplacedMarkers,
+  findRuleRegions,
+  findRuleTags,
+} from '../../src/index.ts';
 
 describe('findRuleTags', () => {
   it('finds tags in line comments of any language', () => {
@@ -219,5 +225,70 @@ describe('findRuleRegions for @implements', () => {
       { code: 'unclosed-implements-tag', id: 'R-CLI-002', line: 2 },
     ]);
     expect(findRuleTags('// @implements R-CLI-001')).toEqual([]);
+  });
+});
+
+describe('findFlowMarkers', () => {
+  it('pairs @flow regions and gives each @step its innermost open flow', () => {
+    const source = [
+      '// @flow F-TKT-001',
+      "test('crear', () => {",
+      '  // @step S1',
+      '  # @step S2 @step S3',
+      '  /* @flow F-AGE-001 */',
+      '  // @step S1',
+      '  /* @endflow F-AGE-001 */',
+      '  // @step S4',
+      '});',
+      '// @endflow F-TKT-001',
+    ].join('\n');
+
+    expect(findFlowMarkers(source)).toEqual({
+      regions: [
+        { id: 'F-AGE-001', line: 5, endLine: 7 },
+        { id: 'F-TKT-001', line: 1, endLine: 10 },
+      ],
+      steps: [
+        { flow: 'F-TKT-001', id: 'S1', line: 3 },
+        { flow: 'F-TKT-001', id: 'S2', line: 4 },
+        { flow: 'F-TKT-001', id: 'S3', line: 4 },
+        { flow: 'F-AGE-001', id: 'S1', line: 6 },
+        { flow: 'F-TKT-001', id: 'S4', line: 8 },
+      ],
+      problems: [],
+    });
+  });
+
+  it('reports an unclosed @flow, a stray @endflow and a @step outside any flow', () => {
+    const source = [
+      '// @step S1',
+      '// @endflow F-TKT-001',
+      '// @flow F-AGE-001',
+      '// @step S2',
+    ].join('\n');
+
+    expect(findFlowMarkers(source)).toEqual({
+      regions: [],
+      steps: [{ flow: 'F-AGE-001', id: 'S2', line: 4 }],
+      problems: [
+        { code: 'step-outside-flow', id: 'S1', line: 1 },
+        { code: 'unmatched-endflow-tag', id: 'F-TKT-001', line: 2 },
+        { code: 'unclosed-flow-tag', id: 'F-AGE-001', line: 3 },
+      ],
+    });
+  });
+
+  it('counts markers only on comment lines, and finds those after code', () => {
+    const source = [
+      "test('@flow F-TKT-001', () => {}); // @step S1",
+      "const name = '// @flow F-TKT-001';",
+      'run(); // @flow F-TKT-001',
+    ].join('\n');
+
+    expect(findFlowMarkers(source)).toEqual({ regions: [], steps: [], problems: [] });
+    expect(findMisplacedFlowMarkers(source)).toEqual([
+      { marker: '@step', id: 'S1', line: 1 },
+      { marker: '@flow', id: 'F-TKT-001', line: 3 },
+    ]);
   });
 });

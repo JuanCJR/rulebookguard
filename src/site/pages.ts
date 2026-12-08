@@ -3,6 +3,7 @@ import type { EvidenceLink } from '../catalog/evidence.ts';
 import { parseEvidence } from '../format/evidence.ts';
 import type { SiteData, SiteRule } from './data.ts';
 import { diagram, type DiagramEdge, type DiagramNode } from './diagram.ts';
+import { flowPages, flowText, ruleFlowsSection } from './flow-pages.ts';
 
 export interface SiteOptions {
   language: RuleLanguage;
@@ -176,7 +177,13 @@ export const collections = { docs: defineCollection({ loader: docsLoader(), sche
     page(text.title, text.homeIntro, [
       text.homeIntro,
       '',
-      `[${text.allRules}](${base}rules/) · [${text.health}](${base}health/)`,
+      [
+        `[${text.allRules}](${base}rules/)`,
+        ...(data.flows.length === 0
+          ? []
+          : [`[${flowText(options.language).allFlows}](${base}flows/)`]),
+        `[${text.health}](${base}health/)`,
+      ].join(' · '),
       '',
       `## ${text.contexts}`,
       '',
@@ -223,8 +230,21 @@ export const collections = { docs: defineCollection({ loader: docsLoader(), sche
   for (const entry of data.rules) {
     files.set(
       `src/content/docs/${entry.rule.context}/${entry.rule.id.toLowerCase()}.md`,
-      rulePage(entry, text, base, ruleLink),
+      rulePage(entry, text, base, ruleLink, options.language),
     );
+  }
+
+  for (const [file, content] of flowPages(data, {
+    language: options.language,
+    base,
+    ruleLink,
+    page,
+    cell,
+    html,
+    demote,
+    report: data.report,
+  })) {
+    files.set(file, content);
   }
 
   files.set('src/pages/rules.astro', rulesPage(data, text, rulePath));
@@ -258,10 +278,11 @@ export const collections = { docs: defineCollection({ loader: docsLoader(), sche
 }
 
 function rulePage(
-  { rule, files, tests, history, supersedes, supersededBy, evidence }: SiteRule,
+  { rule, files, tests, history, supersedes, supersededBy, evidence, flows }: SiteRule,
   text: Text,
   base: string,
   ruleLink: (id: string) => string,
+  language: RuleLanguage,
 ): string {
   const rows: [string, string][] = [
     [text.status, rule.status],
@@ -318,6 +339,7 @@ function rulePage(
       text.none,
     ),
     '',
+    ...ruleFlowsSection(flows, language, base, cell),
     `## ${text.history}`,
     '',
     ...(history.length === 0

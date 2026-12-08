@@ -7,6 +7,9 @@ import type { Catalog } from '../catalog/load.ts';
 import type { RuleLanguage } from '../format/types.ts';
 import { siteData } from '../site/data.ts';
 import { normalizeBase, sitePages, siteText } from '../site/pages.ts';
+import { flowText } from '../site/flow-pages.ts';
+import type { TestReport } from '../catalog/playwright.ts';
+import { loadReport } from './flows.ts';
 import { toRepoPath } from '../catalog/files.ts';
 import { importOptionalPackage } from '../optional-package.ts';
 import { CliError, gitFallbackWarning, openCatalog, writeLines, type CliIo } from './io.ts';
@@ -23,6 +26,8 @@ export interface SiteOptions {
   base?: string | undefined;
   serve?: boolean | undefined;
   port?: number | undefined;
+  /** A Playwright JSON report; the flow pages then show each step's test result. */
+  report?: string | undefined;
 }
 
 export const DEFAULT_PORT = 4321;
@@ -36,6 +41,7 @@ export async function siteCommand(
   until: Promise<void> = untilInterrupted(),
 ): Promise<void> {
   const catalog = await openCatalog(io);
+  const report = await loadReport(catalog, io, options.report);
   const out = resolve(io.cwd, options.out ?? 'site');
   const fromCwd = relative(io.cwd, out);
   const shown =
@@ -52,7 +58,7 @@ export async function siteCommand(
   // Claim the port before the build, so a taken port fails in milliseconds rather than after it.
   const server = options.serve ? await listen(out, base, options.port ?? DEFAULT_PORT) : undefined;
   try {
-    await buildSite(site, catalog, out, language, base, io);
+    await buildSite(site, catalog, out, language, base, io, report);
   } catch (error) {
     server?.close();
     throw error;
@@ -88,14 +94,26 @@ async function buildSite(
   language: RuleLanguage,
   base: string,
   io: CliIo,
+  report: TestReport | undefined,
 ): Promise<void> {
-  const files = sitePages(await siteData(catalog, gitFallbackWarning(io, language)), {
+  const files = sitePages(await siteData(catalog, gitFallbackWarning(io, language), report), {
     language,
     base,
   });
   const text = siteText(language);
   const sidebar = [
     { label: text.allRules, link: '/rules/' },
+    ...(catalog.flows.length === 0
+      ? []
+      : [
+          {
+            label: flowText(language).flows,
+            items: [
+              { label: flowText(language).allFlows, link: '/flows/' },
+              { autogenerate: { directory: 'flows' } },
+            ],
+          },
+        ]),
     { label: text.health, slug: 'health' },
     ...catalog.contexts
       .map((context) => context.context)

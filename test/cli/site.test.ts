@@ -306,7 +306,7 @@ describe('site:run', () => {
       status: 2,
       stdout: '',
       stderr:
-        '--port must be a number from 0 to 65535.\nUsage: rulebookguard site:run [--out <dir>] [--base <path>] [--port <n>]\n',
+        '--port must be a number from 0 to 65535.\nUsage: rulebookguard site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]\n',
     });
   });
 
