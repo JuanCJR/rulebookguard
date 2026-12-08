@@ -203,7 +203,7 @@ const ES: FlowMessages = {
     'declara el prefijo en flowPrefixes de rulebookguard.config.yaml, o cambia el id',
   duplicateFlowIdHint: 'da otro id a uno de los flujos',
   unknownFlow: (id) =>
-    `Id de flujo desconocido "${id}". Ejecute "rulebookguard flows" para listarlos.`,
+    `No existe el flujo "${id}". Ejecuta "rulebookguard flows" para ver los flujos.`,
   noFlows: 'No se encontraron flujos.',
   invalidFlowState: (state, allowed) =>
     `Estado inválido "${state}": se esperaba uno de ${allowed}.`,

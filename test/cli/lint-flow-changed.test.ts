@@ -32,6 +32,7 @@ async function flowChanged(repo: string): Promise<boolean> {
 }
 
 describe('lint --base with flows', () => {
+  // @rule R-LIN-027
   it('reports a changed step without a change in the flow regions', async () => {
     const repo = await committedRepo();
     await edit(repo, TICKETS, (source) =>
@@ -43,7 +44,9 @@ describe('lint --base with flows', () => {
 
     expect((await runCli(['lint', '--base', 'HEAD'], repo)).stdout).toContain(FLOW_CHANGED);
   });
+  // @endrule R-LIN-027
 
+  // @rule R-LIN-027
   it('reports a changed precondition', async () => {
     const repo = await committedRepo();
     await edit(repo, TICKETS, (source) =>
@@ -52,7 +55,9 @@ describe('lint --base with flows', () => {
 
     expect(await flowChanged(repo)).toBe(true);
   });
+  // @endrule R-LIN-027
 
+  // @rule R-LIN-027
   it('passes when a line inside a flow region changed too', async () => {
     const repo = await committedRepo();
     await edit(repo, TICKETS, (source) =>
@@ -67,7 +72,9 @@ describe('lint --base with flows', () => {
 
     expect(await flowChanged(repo)).toBe(false);
   });
+  // @endrule R-LIN-027
 
+  // @rule R-LIN-027
   it('ignores a change to the stories, the title or the body', async () => {
     const repo = await committedRepo();
     await edit(repo, TICKETS, (source) =>
@@ -79,7 +86,9 @@ describe('lint --base with flows', () => {
 
     expect(await flowChanged(repo)).toBe(false);
   });
+  // @endrule R-LIN-027
 
+  // @rule R-LIN-027
   it('ignores a new flow and a flow without a test', async () => {
     const repo = await committedRepo();
     await edit(repo, TICKETS_TEST, (source) =>
@@ -97,4 +106,5 @@ describe('lint --base with flows', () => {
 
     expect(await flowChanged(repo)).toBe(false);
   });
+  // @endrule R-LIN-027
 });

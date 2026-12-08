@@ -247,33 +247,109 @@ What the review decided, the code may not do yet. `/rulebookguard:rule-implement
 
 The full cycle is two commands: `/rulebookguard:rule-review <context>` (mines the context first if it has no rules, then the questions), then `/rulebookguard:rule-implement <context>`, and `rule-review` again to activate what is ready.
 
+## Flows
+
+A flow is the route, from start to end, that has to work for a feature to be done: who acts, on which screen, what they do, what they see, and which step comes next. Each step cites the rules that govern it and the stories that build it. A flow is **closed** when every step is ready and the E2E test that walks it passes. Flows are optional: a rulebook without `flowsDir` has none.
+
+One Markdown file per flow in `flowsDir` (`docs/flows` by default), with any file name; `README.md` and files starting with `_` are skipped. The id prefix must be declared in [`flowPrefixes`](#configuration).
+
+```yaml
+---
+id: F-AGE-001
+title: Schedule an order with the client before dispatching it
+epic: KAN-441
+actors: [Coordinator, Desk operator]
+preconditions:
+  - id: P1
+    description: The order type «Installation» requires scheduling
+    rules: [R-AGE-001]
+steps:
+  - id: S1
+    actor: Coordinator
+    screen: Inbox › New order
+    does: Creates an installation order and publishes it
+    sees: The order is «Pending scheduling» with {attempts} attempts
+    rules: [R-AGE-001]
+    stories: [KAN-443]
+    next: [S2, S5]
+  # ...
+---
+Free prose about the flow.
+```
+
+| Field           | Required | Meaning                                                                                                                             |
+| --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | yes      | `F-<PREFIX>-<NNN>`, with a prefix declared in `flowPrefixes`                                                                        |
+| `title`         | yes      | the goal of the user, in one line                                                                                                   |
+| `actors`        | yes      | the roles that act, in business words                                                                                               |
+| `steps`         | yes      | `id` (`S1`…), `actor`, `screen`, `does`, `sees` (required), `rules`, `stories`, `next` (the steps that can follow; none at the end) |
+| `epic`          | no       | the epic key, as your tracker names it                                                                                              |
+| `preconditions` | no       | `id` (`P1`…), `description`, `rules`: the configuration the flow needs before S1                                                    |
+| `e2e`           | no       | a path or a list: the test files that walk the flow. They are read even outside `testGlobs`, and only regions in them count         |
+
+Mark values that change on every run as `{placeholders}` in `sees`; the site highlights them. The steps live only in the frontmatter: the site draws the route and the table.
+
+### Linking E2E tests: `@flow` … `@endflow` and `@step`
+
+```ts
+// @flow F-AGE-001
+test('schedule after a failed attempt', async ({ browser }) => {
+  // @step S1
+  // ...
+  // @step S2
+  // ...
+});
+// @endflow F-AGE-001
+```
+
+A `@step` belongs to the innermost open `@flow` region. Markers follow the same comment rules as `@rule`. Until a flow has a region, `lint` warns `untested-flow` once; after that, each step without a `@step` is an `untested-step` error.
+
+### State
+
+| Step state       | When                                              |
+| ---------------- | ------------------------------------------------- |
+| `untested`       | no `@step` marks it inside a region of its flow   |
+| `failed`         | with a report: the test around its `@step` failed |
+| `skipped`        | with a report: that test was skipped              |
+| `not-run`        | with a report: the report has no such test        |
+| `invalid-rules`  | it cites an unknown or deprecated rule            |
+| `proposed-rules` | it cites a proposed rule                          |
+| `ready`          | none of the above                                 |
+
+A flow is `closed` when every precondition and step is ready. Otherwise its state is the first of `failing-tests`, `pending-steps` (untested, skipped or not run) and `proposed-rules`.
+
+The report is a [Playwright JSON report](https://playwright.dev/docs/test-reporters#json-reporter) (`--reporter=json`). The test of a step is the test in the same file that starts at or before its `@step`, inside its region; a test run in several projects counts its worst outcome, and a flaky one counts as passed. E2E tests usually run locally or nightly, so without a report the state still shows which steps have no test and which cite proposed rules. rulebookguard never runs the tests, and never reads your issue tracker: the `flow-map` and `flow-review` [skills](#claude-code-plugin) do that through the agent's connectors.
+
 ## Commands
 
 `rulebookguard --help` lists them. Exit codes: `0` success, `1` failure (unknown id or context, missing config, lint errors, git errors), `2` usage error (unknown command or option, missing or extra argument). `lint` also exits 2 whenever it cannot run: a missing or invalid config, or a `--base` that cannot compare.
 
-| Command                                       | What it does                                                       |
-| --------------------------------------------- | ------------------------------------------------------------------ |
-| [`init <context>`](#init)                     | sets up the config, a first context and optionally CI              |
-| [`contexts`](#contexts-list-show-search)      | the contexts map (L0)                                              |
-| [`list`](#contexts-list-show-search)          | rule ids and summaries (L1)                                        |
-| [`show <id>`](#contexts-list-show-search)     | the full rule (L2)                                                 |
-| [`search <text>`](#contexts-list-show-search) | rules holding every word of a text                                 |
-| [`for <path>`](#for)                          | the active rules anchored to a file                                |
-| [`for --changed <ref>`](#for)                 | the active rules anchored to the files changed since a ref         |
-| [`impact <id>`](#impact)                      | the files and tests a rule touches                                 |
-| [`affected`](#affected)                       | the rules a change touches, by file and by key word                |
-| [`new <context>`](#new)                       | scaffolds the next rule of a context                               |
-| [`lint`](#lint)                               | checks the whole catalog, and optionally changes since a ref       |
-| [`export gherkin`](#export)                   | writes the rules' scenarios as Cucumber `.feature` files           |
-| [`export cursor\|copilot\|kiro`](#export)     | writes the active rules as rule files of other AI tools            |
-| [`export agents-md`](#export)                 | keeps an index of the active rules in `AGENTS.md`                  |
-| [`export kiro-agents`](#export)               | writes the `rule-author` and `rule-miner` agents for Kiro          |
-| [`hook`](#hook)                               | Claude Code hook that injects the rules of a file and the protocol |
-| [`mcp`](#mcp)                                 | MCP server for AI agents                                           |
-| [`site:generate`](#site)                      | builds a static site of the rulebook                               |
-| [`site:run`](#site)                           | builds the site and serves it locally                              |
+| Command                                            | What it does                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| [`init <context>`](#init)                          | sets up the config, a first context and optionally CI              |
+| [`contexts`](#contexts-list-show-search)           | the contexts map (L0)                                              |
+| [`list`](#contexts-list-show-search)               | rule ids and summaries (L1)                                        |
+| [`show <id>`](#contexts-list-show-search)          | the full rule (L2)                                                 |
+| [`search <text>`](#contexts-list-show-search)      | rules holding every word of a text                                 |
+| [`for <path>`](#for)                               | the active rules anchored to a file                                |
+| [`for --changed <ref>`](#for)                      | the active rules anchored to the files changed since a ref         |
+| [`impact <id>`](#impact)                           | the files and tests a rule touches                                 |
+| [`affected`](#affected)                            | the rules a change touches, by file and by key word                |
+| [`flows`](#flows-flow-show-flow-status)            | the flows with their state and ready steps                         |
+| [`flow show <id>`](#flows-flow-show-flow-status)   | the full flow, with the markers of each step                       |
+| [`flow status <id>`](#flows-flow-show-flow-status) | the state of each step, optionally from a test report              |
+| [`new <context>`](#new)                            | scaffolds the next rule of a context                               |
+| [`lint`](#lint)                                    | checks the whole catalog, and optionally changes since a ref       |
+| [`export gherkin`](#export)                        | writes the rules' scenarios as Cucumber `.feature` files           |
+| [`export cursor\|copilot\|kiro`](#export)          | writes the active rules as rule files of other AI tools            |
+| [`export agents-md`](#export)                      | keeps an index of the active rules in `AGENTS.md`                  |
+| [`export kiro-agents`](#export)                    | writes the `rule-author` and `rule-miner` agents for Kiro          |
+| [`hook`](#hook)                                    | Claude Code hook that injects the rules of a file and the protocol |
+| [`mcp`](#mcp)                                      | MCP server for AI agents                                           |
+| [`site:generate`](#site)                           | builds a static site of the rulebook                               |
+| [`site:run`](#site)                                | builds the site and serves it locally                              |
 
-The read commands (`contexts`, `list`, `show`, `search`, `for`, `impact`, `affected`) accept `--json`. With catalog problems they still run and print one warning on stderr pointing at `lint`.
+The read commands (`contexts`, `list`, `show`, `search`, `for`, `impact`, `affected`, `flows`, `flow show`, `flow status`) accept `--json`. With catalog problems they still run and print one warning on stderr pointing at `lint`.
 
 ### `init`
 
@@ -366,7 +442,7 @@ R-CLI-001 (clients): A client document number is unique per country.
 
 ### `impact`
 
-`impact <id>`: files matched by a rule's anchors, and the tests tagging it. Exit 1: unknown id.
+`impact <id>`: files matched by a rule's anchors, the tests tagging it, and the [flows](#flows) whose steps or preconditions cite it. Exit 1: unknown id.
 
 ```sh
 $ rulebookguard impact R-CLI-001
@@ -376,6 +452,8 @@ Files matched by anchors (2):
   src/clients/update.ts
 Tests tagging R-CLI-001 (1):
   src/clients/create.test.ts:12
+Flows using R-CLI-001 (1):
+  F-CLI-001 P1, S2
 ```
 
 ### `affected`
@@ -391,6 +469,32 @@ src/clients/create.go
   (none)
 Contexts: billing, clients
 ```
+
+### `flows`, `flow show`, `flow status`
+
+`flows [--epic <key>] [--actor <name>] [--status <state>] [--report <file>]`: every [flow](#flows) with its state, ready steps and epic. `--status` takes `closed`, `failing-tests`, `pending-steps` or `proposed-rules` and matches any flag of the flow.
+
+```sh
+$ rulebookguard flows
+F-AGE-001 [pending steps, 4/5] Schedule an order with the client before dispatching it (KAN-441)
+F-TKT-001 [closed, 5/5] Handle a remote case with a ticket (KAN-453)
+```
+
+`flow show <id>`: the flow with its preconditions, steps, rules with their status, stories, `next`, and the `@step` markers of each step. `flow status <id> [--report <file>]`: one line per precondition and step; with a report, the test of each step and its result.
+
+```sh
+$ rulebookguard flow status F-AGE-001 --report results.json
+F-AGE-001: Schedule an order with the client before dispatching it
+P1 ready
+S1 ready e2e/scheduling.e2e.ts:5 "schedule after a failed attempt"
+S2 failing e2e/scheduling.e2e.ts:5 "schedule after a failed attempt"
+S3 ready e2e/scheduling.e2e.ts:16 "schedule on the first call"
+S4 ready e2e/scheduling.e2e.ts:16 "schedule on the first call"
+S5 untested
+3 of 5 steps ready; 1 of 1 precondition
+```
+
+Exit 1: unknown flow id, or a report that cannot be read or is not a Playwright JSON report. Exit 2: an unknown `flow` subcommand, or `--report` on `flow show`.
 
 ### `new`
 
@@ -434,10 +538,10 @@ Format: `<severity> <code> <file>[:line] <message>`, a `hint:` line, then a coun
 | error    | `deprecated-implements-tag`   | code is marked as implementing a deprecated rule                                            |
 | error    | `implements-outside-anchors`  | an `@implements` region sits in a file its rule does not anchor                             |
 | error    | `unmatched-anchor`            | an anchor glob matches no file                                                              |
-| error    | `schema`                      | a config, context or rule file breaks the JSON Schema                                       |
-| error    | `duplicate-id`                | two rule files share an id                                                                  |
+| error    | `schema`                      | a config, context, rule or flow file breaks the JSON Schema                                 |
+| error    | `duplicate-id`                | two rule files, or two flow files, share an id                                              |
 | error    | `file-name-mismatch`          | a rule file is not named `<id>.md`                                                          |
-| error    | `id-prefix-mismatch`          | a rule id does not use its context prefix                                                   |
+| error    | `id-prefix-mismatch`          | a rule id does not use its context prefix, or a flow id uses a prefix not in `flowPrefixes` |
 | error    | `context-mismatch`            | a `context` field does not match its directory                                              |
 | error    | `missing-context-file`        | a context directory has no `_context.md`                                                    |
 | error    | `missing-rules-dir`           | `rulesDir` does not exist                                                                   |
@@ -453,10 +557,23 @@ Format: `<severity> <code> <file>[:line] <message>`, a `hint:` line, then a coun
 | warning  | `context-over-budget`         | a context holds more proposed and active rules than `contextBudget`                         |
 | warning  | `dead-evidence`               | an `evidence` entry names a file or a symbol that no longer exists                          |
 | warning  | `open-questions`              | an active rule still lists [questions for the business](#reviewing-rules-before-activation) |
+| error    | `unknown-rule-in-flow`        | a flow step or precondition cites a rule that does not exist                                |
+| error    | `deprecated-rule-in-flow`     | a flow step or precondition cites a deprecated rule                                         |
+| error    | `untested-step`               | a flow has a `@flow` region, but a step has no `@step` in it                                |
+| error    | `bad-next`                    | a step's `next` names a step the flow does not have                                         |
+| error    | `duplicate-step-id`           | a flow defines a step or precondition id twice                                              |
+| error    | `bad-e2e`                     | an `e2e` path does not exist, or a region sits outside the `e2e` files of its flow          |
+| error    | `unclosed-flow-tag`           | a `@flow` has no matching `@endflow`                                                        |
+| error    | `unmatched-endflow-tag`       | an `@endflow` has no open `@flow` of the same id                                            |
+| error    | `unknown-flow-tag`            | a test marks a flow id that does not exist                                                  |
+| error    | `unknown-step-tag`            | a `@step` is outside any `@flow` region, or names a step its flow does not have             |
+| error    | `flow-changed`                | with `--base`: a flow's steps or preconditions changed, but none of its regions did         |
+| warning  | `untested-flow`               | a flow has no `@flow` region yet                                                            |
+| warning  | `unknown-actor`               | a step is done by an actor the flow does not list                                           |
 
 An invalid config is reported as `schema` findings, with exit 2. Deprecated rules are left out of the anchor check, the context budget and dependency cycles. Tags of a rule file that fails the schema are not reported again as `unknown-rule-tag`.
 
-**`--base <ref>`** also checks what changed against `<ref>`: a changed rule file needs a change inside one of its `@rule` … `@endrule` regions, or it is `pending-implementation`. A rule whose only changes are in its `## Decisions` section, its `## Questions for the business` section or its `evidence`, or whose status only went from `proposed` to `active`, does not count as changed.
+**`--base <ref>`** also checks what changed against `<ref>`: a changed rule file needs a change inside one of its `@rule` … `@endrule` regions, or it is `pending-implementation`. A rule whose only changes are in its `## Decisions` section, its `## Questions for the business` section or its `evidence`, or whose status only went from `proposed` to `active`, does not count as changed. A flow that has a region and whose steps or preconditions changed needs a change inside one of its `@flow` regions, or it is `flow-changed`; its stories, title, epic and body do not count.
 
 ```sh
 $ rulebookguard lint --base origin/main
@@ -593,6 +710,9 @@ On `SessionStart`, in a project with a valid `rulebookguard.config.yaml` (found 
 | `rules_list`     | `context`?, `status`?                                  | what `rulebookguard list --json` prints with those options     |
 | `rules_search`   | `text`, `context`?                                     | what `rulebookguard search <text> --json` prints               |
 | `rules_affected` | `paths`?, `searches`?: lists of files and texts        | what `rulebookguard affected --json` prints with those options |
+| `flows_list`     | `epic`?, `actor`?, `status`?, `report`?                | what `rulebookguard flows --json` prints with those options    |
+| `flows_show`     | `id`: a flow id                                        | what `rulebookguard flow show <id> --json` prints              |
+| `flows_status`   | `id`, `report`?: a Playwright JSON report              | what `rulebookguard flow status <id> --json` prints            |
 | `lint`           | `base`?: a git ref                                     | what `rulebookguard lint --json` prints, with `--base` if set  |
 
 The server's `instructions` carry the same rule impact protocol as the `SessionStart` hook, for clients without hooks; they apply when the workspace has a `rulebookguard.config.yaml`.
@@ -610,10 +730,10 @@ Every tool takes `project`? besides the input above. A failing command answers a
 >
 > Without it they exit 1 with `The site commands need the @rulebookguard/site package. Install it next to rulebookguard: npm install --save-dev @rulebookguard/site`. One-off: `npx -p rulebookguard@0.19.0 -p @rulebookguard/site@0.19.0 rulebookguard site:run`.
 
-| Command                                                   | What it does                                                                                                               |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `site:generate [--out <dir>] [--base <path>]` (or `site`) | builds a read-only [Astro Starlight](https://starlight.astro.build) site into `--out` (default `site`) and prints the path |
-| `site:run [--out <dir>] [--base <path>] [--port <n>]`     | builds, then serves `--out` on `127.0.0.1` (port 4321, or `--port`) until Ctrl+C                                           |
+| Command                                                                     | What it does                                                                                                               |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `site:generate [--out <dir>] [--base <path>] [--report <file>]` (or `site`) | builds a read-only [Astro Starlight](https://starlight.astro.build) site into `--out` (default `site`) and prints the path |
+| `site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]`     | builds, then serves `--out` on `127.0.0.1` (port 4321, or `--port`) until Ctrl+C                                           |
 
 ```sh
 $ rulebookguard site:generate --out public/rules --base /rules
@@ -626,6 +746,7 @@ Serving site at http://127.0.0.1:4321/ (Ctrl+C to stop)
 
 - Open it from disk or publish it as is (for example GitHub Pages). Use `--base` when served from a sub-path.
 - `site:run`: unknown paths get the 404 page; a taken port exits 1 before building.
+- `--report`: a Playwright JSON report whose results the flow pages show, as `flow status --report` does.
 
 > [!WARNING]
 > `site` replaces `--out` only when it is empty or was written by an earlier `site`. Any other non-empty directory exits 1, untouched. Add the output directory to `.gitignore` unless you mean to commit it.
@@ -637,6 +758,9 @@ Serving site at http://127.0.0.1:4321/ (Ctrl+C to stop)
 - **A page per context** with its description; a diagram of its entities, the entities of other contexts its relations touch (grey) and every relation from or to them, with an entity table; and its rules in sections by `group`, or by their first entity. What is `origin: extracted` is drawn dashed, as not validated yet. A page with a diagram has no table of contents, so the diagram gets the full width; in a narrow window it shrinks to fit, never scrolls.
 - **All rules:** one table filterable by text, context and status.
 - **A page per rule:** summary, status, entities, rule file, supersedes chain both ways, origin (an `extracted` rule still `proposed` is flagged as not validated by the business yet), evidence with `file:line-endLine`, text, anchors and matched files, tagging tests, and the rule file's git history.
+- **All flows** (when there are [flows](#flows)): one table filterable by text, epic, actor and state.
+- **A page per flow:** state, epic, actors, test regions and report; the route as a diagram, each step colored by its state and linked to its detail; the preconditions; and each step with its screen, action, what the user sees (placeholders highlighted), rules, stories, next steps, and its `@step` markers with the test result.
+- Rule pages list the flows and steps that cite the rule.
 - **Health:** the `lint` findings at build time.
 - Full-text search (Pagefind).
 
@@ -661,6 +785,8 @@ language: es
 | `rulesDir`      | no       | `docs/rules` | where the contexts live                                                                       |
 | `contextBudget` | no       | `30`         | `lint` warns when a context holds more rules                                                  |
 | `language`      | no       | `en`         | `en` or `es`: language of the text rulebookguard generates (0.1.1+; older versions reject it) |
+| `flowsDir`      | no       | `docs/flows` | where the [flows](#flows) live (0.20+)                                                        |
+| `flowPrefixes`  | no       | —            | the flow id prefixes allowed, each with a description: `{ AGE: Scheduling }` (0.20+)          |
 
 Unknown fields are rejected. The JSON Schemas ship under `rulebookguard/schemas/v1/`.
 
@@ -719,16 +845,18 @@ Or, in Claude Code 2.1.275 or later: `/plugin install rulebookguard --marketplac
 
 The plugin in [`rulebookguard/`](rulebookguard) provides:
 
-| Piece                                | What it does                                                                                                                                                                                                                                                      |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hooks                                | run `rulebookguard hook` at every session start (the rule impact protocol), after every `Read` and before every `Write` (a `Write` of a new file gets the rules right after creation)                                                                             |
-| MCP server                           | the [`mcp`](#mcp) tools, for files Claude has not opened and for working on the rulebook                                                                                                                                                                          |
-| Skill `rulebookguard:rules`          | the rule impact protocol on every task: explore the rules involved, classify each behavior (covered, new `proposed` rule, not a rule), ask before changing an active rule, implement rule → tests → code → `lint`, close with `lint --base` and the rules touched |
-| Skill `rulebookguard:rule-writing`   | the shared writing guide: one verifiable behavior, a one-line business summary, Gherkin, `origin` and `evidence` for extracted rules, `## Decisions`                                                                                                              |
-| Skill `rulebookguard:rule-implement` | [implements the rules the code does not do yet](#implementing-pending-rules): pending decisions and untested proposed rules, one at a time, tests → code → `lint`                                                                                                 |
-| Skill `rulebookguard:rule-review`    | [reviews proposed rules with the user](#reviewing-rules-before-activation) before activation: one question at a time, confirmations in a batch, each answer kept verbatim under `## Decisions`                                                                    |
-| Agent `rulebookguard:rule-miner`     | lifts rules existing code enforces into `proposed` rules, one context at a time. Ask: "use rule-miner on the clients context"                                                                                                                                     |
-| Agent `rulebookguard:rule-author`    | plans the rule changes a feature needs, stops for approval, then writes them. Ask: "use rule-author for this feature: …"                                                                                                                                          |
+| Piece                                | What it does                                                                                                                                                                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hooks                                | run `rulebookguard hook` at every session start (the rule impact protocol), after every `Read` and before every `Write` (a `Write` of a new file gets the rules right after creation)                                                                               |
+| MCP server                           | the [`mcp`](#mcp) tools, for files Claude has not opened and for working on the rulebook                                                                                                                                                                            |
+| Skill `rulebookguard:rules`          | the rule impact protocol on every task: explore the rules involved, classify each behavior (covered, new `proposed` rule, not a rule), ask before changing an active rule, implement rule → tests → code → `lint`, close with `lint --base` and the rules touched   |
+| Skill `rulebookguard:rule-writing`   | the shared writing guide: one verifiable behavior, a one-line business summary, Gherkin, `origin` and `evidence` for extracted rules, `## Decisions`                                                                                                                |
+| Skill `rulebookguard:rule-implement` | [implements the rules the code does not do yet](#implementing-pending-rules): pending decisions and untested proposed rules, one at a time, tests → code → `lint`                                                                                                   |
+| Skill `rulebookguard:rule-review`    | [reviews proposed rules with the user](#reviewing-rules-before-activation) before activation: one question at a time, confirmations in a batch, each answer kept verbatim under `## Decisions`                                                                      |
+| Skill `rulebookguard:flow-map`       | maps a feature as a [flow](#flows): the steps from the epic, its stories and the rules, and how to mark the E2E test with `@flow` and `@step`, with what the pilot taught (a login per actor, selectors by role, idempotent steps, relative dates, a seed scenario) |
+| Skill `rulebookguard:flow-review`    | reviews whether a flow is closed: its status with or without a report, each pending step in business words, and the seed scenario and test practices                                                                                                                |
+| Agent `rulebookguard:rule-miner`     | lifts rules existing code enforces into `proposed` rules, one context at a time. Ask: "use rule-miner on the clients context"                                                                                                                                       |
+| Agent `rulebookguard:rule-author`    | plans the rule changes a feature needs, stops for approval, then writes them. Ask: "use rule-author for this feature: …"                                                                                                                                            |
 
 The plugin runs the project's own `node_modules/rulebookguard` (in the project directory or a parent) when its version is at least the plugin's; otherwise `npx rulebookguard@<plugin version>`, which needs Node.js and network the first time. In a rulebookguard checkout it runs the built `dist/cli.mjs` (from `vp pack`). Any hook failure, including a timeout, lets the tool go ahead without rules.
 
@@ -745,11 +873,11 @@ The plugin runs the project's own `node_modules/rulebookguard` (in the project d
 
 Keep `rulebookguard.config.yaml` at the Kiro workspace root: Kiro reads `.kiro/` from there, and steering patterns are relative to the rulebook root.
 
-| Piece                                      | What it gives Kiro                                                                        | How to get it                      |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------- |
-| [Steering files](#export)                  | the active rules of the files it works on                                                 | `rulebookguard export kiro`        |
-| Power in [`rulebookguard/`](rulebookguard) | the `rules`, `rule-writing`, `rule-review` and `rule-implement` skills and the MCP server | import it from GitHub              |
-| [Custom agents](#export)                   | `rule-author` and `rule-miner`                                                            | `rulebookguard export kiro-agents` |
+| Piece                                      | What it gives Kiro                                                                                                   | How to get it                      |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| [Steering files](#export)                  | the active rules of the files it works on                                                                            | `rulebookguard export kiro`        |
+| Power in [`rulebookguard/`](rulebookguard) | the `rules`, `rule-writing`, `rule-review`, `rule-implement`, `flow-map` and `flow-review` skills and the MCP server | import it from GitHub              |
+| [Custom agents](#export)                   | `rule-author` and `rule-miner`                                                                                       | `rulebookguard export kiro-agents` |
 
 To install the power: Powers panel → **Add Custom Power** → **Import power from GitHub**, with `https://github.com/JuanCJR/rulebookguard/tree/v0.19.0/rulebookguard`. Kiro names the power after the last segment of that URL, `rulebookguard`; **Import power from a folder** with a clone of the `rulebookguard` folder works too. Its MCP server runs `npx --yes rulebookguard@0.19.0 mcp` (needs Node.js and network the first time). Kiro starts it in the power's own folder and offers it no workspace roots, so each tool takes a `project` argument with the workspace folder, which the `rules` skill tells the agent to pass, and `rules_for` finds the rulebook of an absolute file path by itself. If the tools still answer `No rulebookguard.config.yaml in ...`, add the same entry, without `--project`, to the workspace `.kiro/settings/mcp.json`: Kiro starts workspace servers in the first workspace folder. There is no Kiro hook: steering files already deliver the rules.
 
@@ -805,6 +933,7 @@ Then say "review the questions of the clients rules with me": the agent asks the
 
 | Version | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.20    | Nothing required. New: [flows](#flows) in `docs/flows`, the `flows`, `flow show` and `flow status` commands, the `flows_list`, `flows_show` and `flows_status` MCP tools, flow pages in the site (`--report`), flows in `impact`, and the `flow-map` and `flow-review` skills: update the Claude Code plugin and the Kiro power to get them. Move every rulebookguard you run (CLI, MCP, CI) to 0.20 before committing `flowsDir` or `flowPrefixes`: older versions reject those keys. A rulebook without flows lints as before.                                                               |
 | 0.19    | Update the Claude Code plugin (each scope it is installed in: `claude plugin update rulebookguard@rulebookguard --scope <user\|project>`) and the Kiro power. New: the `rule-implement` skill [implements pending rules](#implementing-pending-rules). A decision is now closed by a later one that names it (`implements D1`).                                                                                                                                                                                                                                                                |
 | 0.18    | Check CI scripts that read the exit code of `lint`: it now exits 2, not 1, when it cannot run (an invalid config, an unknown `--base` ref, `--base` outside a git work tree). Findings still exit 1. New warnings: `deprecated-rule-reference` and `misplaced-marker` (an `@rule` or `@implements` marker in a comment after code is ignored). Deprecated rules no longer need anchors and no longer count toward the anchor budget. `lint --base` ignores a rule change only to its `## Decisions`, its `## Questions for the business`, its evidence, or its status from proposed to active. |
 | 0.17    | Update the Claude Code plugin and the Kiro power, and rerun `rulebookguard export kiro-agents`. New: the `rule-review` skill [reviews proposed rules with the user](#reviewing-rules-before-activation) and keeps each answer under `## Decisions`. Start it with `/rulebookguard:rule-review <context>`. The rule impact protocol now asks for this review before any activation. `lint` adds the `open-questions` warning on active rules that still list questions for the business; it never fails a run.                                                                                  |

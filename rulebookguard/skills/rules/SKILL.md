@@ -52,6 +52,10 @@ When you keep a plan, a spec or a task list, each item cites the rule ids it aff
 
 Before you ask the user to make a rule `active`, review it with them as the `rule-review` skill says: its "Questions for the business" one at a time, each answer recorded under `## Decisions`, and activation asked once for the rules that are ready. `lint` warns with `open-questions` on an active rule that still lists questions. Rules whose decisions are "Pending implementation.", or proposed rules with no tagged test, are implemented with the `rule-implement` skill, rule by rule in the order above.
 
+## Flows
+
+When the repository has flows (`rulebookguard flows` lists them), a feature is done when its flow is closed: every step ready and its E2E test passing. Map or update the flow of a feature with the `flow-map` skill, and check whether it is closed with `flow-review`. `impact <rule>` lists the flows whose steps cite a rule, so a changed rule also points to the flows to walk again.
+
 ## Retiring and relating rules
 
 Retire a rule by setting `status: deprecated` and removing its `@rule`/`@endrule` tags and its `@implements`/`@endimplements` regions; a replacement rule names it in `supersedes`.

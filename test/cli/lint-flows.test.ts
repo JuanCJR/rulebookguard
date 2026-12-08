@@ -31,6 +31,7 @@ async function lint(repo: string): Promise<string> {
 }
 
 describe('lint flows', () => {
+  // @rule R-LIN-025
   it('reports a step without a test', async () => {
     expect(await runCli(['lint'], fixtureRoot('flows'))).toEqual({
       status: 1,
@@ -38,7 +39,9 @@ describe('lint flows', () => {
       stderr: '',
     });
   });
+  // @endrule R-LIN-025
 
+  // @rule R-LIN-024
   it('reports a rule a flow cites that does not exist', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) =>
@@ -52,7 +55,9 @@ describe('lint flows', () => {
         '2 errors, 0 warnings\n',
     );
   });
+  // @endrule R-LIN-024
 
+  // @rule R-LIN-024
   it('reports a deprecated rule a precondition cites', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) =>
@@ -64,7 +69,9 @@ describe('lint flows', () => {
         '  hint: cite the rule that replaces R-TKT-007, or remove it\n',
     );
   });
+  // @endrule R-LIN-024
 
+  // @rule R-LIN-026
   it('reports a next that is not a step of the flow', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) => source.replace('next: [S2]', 'next: [S9]'));
@@ -73,7 +80,9 @@ describe('lint flows', () => {
       'error bad-next docs/flows/tickets.md step S1 of flow F-TKT-001 goes next to S9, which is not a step of the flow\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('reports a step id used twice', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) => source.replace('  - id: S5\n', '  - id: S4\n'));
@@ -82,7 +91,9 @@ describe('lint flows', () => {
       'error duplicate-step-id docs/flows/tickets.md flow F-TKT-001 defines S4 more than once\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('warns about a step done by an actor the flow does not list', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) =>
@@ -96,7 +107,9 @@ describe('lint flows', () => {
         '1 error, 1 warning\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('reports an e2e file that does not exist', async () => {
     const repo = await flowsRepo();
     await edit(repo, AGENDA, (source) =>
@@ -111,7 +124,9 @@ describe('lint flows', () => {
         '1 error, 1 warning\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('reports a region outside the e2e files of its flow', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) =>
@@ -122,7 +137,9 @@ describe('lint flows', () => {
       'error bad-e2e tests/flows/tickets.e2e.ts:3 a "@flow F-TKT-001" region sits in tests/flows/tickets.e2e.ts, which is not in its e2e\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-025
   it('warns about a flow without a test instead of reporting each step', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS_TEST, (source) =>
@@ -136,7 +153,9 @@ describe('lint flows', () => {
         '1 error, 1 warning\n',
     );
   });
+  // @endrule R-LIN-025
 
+  // @rule R-LIN-026
   it('reports a step marker that is not a step of its flow', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS_TEST, (source) => source.replace('// @step S5', '// @step S9'));
@@ -145,7 +164,9 @@ describe('lint flows', () => {
       'error unknown-step-tag tests/flows/tickets.e2e.ts:27 "@step S9" is not a step of flow F-TKT-001\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('reports a step marker outside any flow region', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS_TEST, (source) =>
@@ -156,7 +177,9 @@ describe('lint flows', () => {
       'error unknown-step-tag tests/flows/tickets.e2e.ts:2 "@step S1" is outside any "@flow" region\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('reports a region of a flow that does not exist', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS_TEST, (source) =>
@@ -170,7 +193,9 @@ describe('lint flows', () => {
       'error unknown-flow-tag tests/flows/tickets.e2e.ts:4 a test marks flow F-TKT-009, which does not exist\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('reports unclosed and unmatched flow markers', async () => {
     const unclosed = await flowsRepo();
     await edit(unclosed, TICKETS_TEST, (source) => source.replace('// @endflow F-TKT-001\n', ''));
@@ -184,7 +209,9 @@ describe('lint flows', () => {
       'error unmatched-endflow-tag tests/flows/tickets.e2e.ts:32 "@endflow F-TKT-001" has no open "@flow F-TKT-001"\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-LIN-026
   it('warns about a flow marker that follows code', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS_TEST, (source) =>
@@ -198,7 +225,9 @@ describe('lint flows', () => {
       'warning misplaced-marker tests/flows/tickets.e2e.ts:17 @step S3 follows code on the same line, so it does not count\n',
     );
   });
+  // @endrule R-LIN-026
 
+  // @rule R-FLW-001
   it('reports a flow id whose prefix is not declared', async () => {
     const repo = await flowsRepo();
     await edit(repo, TICKETS, (source) => source.replace('id: F-TKT-001', 'id: F-ZZZ-001'));
@@ -208,7 +237,9 @@ describe('lint flows', () => {
         '  hint: declare the prefix under flowPrefixes in rulebookguard.config.yaml, or change the id\n',
     );
   });
+  // @endrule R-FLW-001
 
+  // @rule R-FLW-001
   it('reports two flows with the same id', async () => {
     const repo = await flowsRepo();
     await edit(repo, AGENDA, (source) => source.replace('id: F-AGE-001', 'id: F-TKT-001'));
@@ -218,6 +249,7 @@ describe('lint flows', () => {
         '  hint: give one of the flows another id\n',
     );
   });
+  // @endrule R-FLW-001
 
   it('reports a flow that breaks its schema', async () => {
     const repo = await flowsRepo();

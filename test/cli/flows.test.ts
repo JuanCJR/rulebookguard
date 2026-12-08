@@ -19,6 +19,7 @@ async function spanishCopy(): Promise<string> {
 }
 
 describe('flows', () => {
+  // @rule R-FLW-003
   it('lists every flow with its state and ready steps', async () => {
     expect(await runCli(['flows'], FLOWS)).toEqual({
       status: 0,
@@ -26,7 +27,9 @@ describe('flows', () => {
       stderr: '',
     });
   });
+  // @endrule R-FLW-003
 
+  // @rule R-FLW-002
   it('takes the state of each step from a Playwright report', async () => {
     const result = await runCli(['flows', '--report', 'reports/red.json'], FLOWS);
 
@@ -34,6 +37,7 @@ describe('flows', () => {
       `${AGE}\nF-TKT-001 [failing tests, 0/5] Atender un caso a distancia con un ticket (KAN-453)\n`,
     );
   });
+  // @endrule R-FLW-002
 
   it('filters by epic, actor and state', async () => {
     expect((await runCli(['flows', '--epic', 'KAN-453'], FLOWS)).stdout).toBe(`${TKT}\n`);
@@ -120,6 +124,7 @@ describe('flow show', () => {
 });
 
 describe('flow status', () => {
+  // @rule R-FLW-002
   it('prints the state of each step without a report', async () => {
     expect(await runCli(['flow', 'status', 'F-TKT-001'], FLOWS)).toEqual({
       status: 0,
@@ -130,7 +135,9 @@ describe('flow status', () => {
       stderr: '',
     });
   });
+  // @endrule R-FLW-002
 
+  // @rule R-FLW-002
   it('prints the test of each step from a report', async () => {
     const result = await runCli(
       ['flow', 'status', 'F-TKT-001', '--report', 'reports/red.json'],
@@ -143,7 +150,9 @@ describe('flow status', () => {
         '0 of 5 steps ready; 1 of 1 precondition\n',
     );
   });
+  // @endrule R-FLW-002
 
+  // @rule R-FLW-002
   it('marks a step without a test as untested', async () => {
     const result = await runCli(
       ['flow', 'status', 'F-AGE-001', '--report', 'reports/red.json'],
@@ -154,6 +163,7 @@ describe('flow status', () => {
       'S4 ready e2e/agendamiento.e2e.ts:5 "agendar después de un intento fallido"\nS5 untested\n',
     );
   });
+  // @endrule R-FLW-002
 
   it('fails on a report it cannot read', async () => {
     const result = await runCli(['flow', 'status', 'F-TKT-001', '--report', 'nope.json'], FLOWS);
@@ -186,9 +196,11 @@ describe('flow status', () => {
 });
 
 describe('impact', () => {
+  // @rule R-FLW-004
   it('lists the flows that use a rule', async () => {
     const result = await runCli(['impact', 'R-TKT-003'], FLOWS);
 
     expect(result.stdout).toContain('Flows using R-TKT-003 (1):\n  F-TKT-001 S3, S5\n');
   });
+  // @endrule R-FLW-004
 });

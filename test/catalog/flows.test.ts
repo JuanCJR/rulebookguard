@@ -86,6 +86,7 @@ describe('loading flows', () => {
 });
 
 describe('flowStatus', () => {
+  // @rule R-FLW-002
   it('without a report, a step is ready when it has a @step and only active rules', async () => {
     const catalog = await loadCatalog(FLOWS);
     const tickets = await statusOf(catalog, 'F-TKT-001');
@@ -108,6 +109,7 @@ describe('flowStatus', () => {
     ]);
     expect(tickets.steps[0]?.markers).toEqual([{ file: 'tests/flows/tickets.e2e.ts', line: 6 }]);
   });
+  // @endrule R-FLW-002
 
   it('reads the markers of an e2e file outside testGlobs, and marks a step without @step untested', async () => {
     const catalog = await loadCatalog(FLOWS);
@@ -125,6 +127,7 @@ describe('flowStatus', () => {
     expect(scheduling.steps[3]?.markers.map((marker) => marker.line)).toEqual([12, 19]);
   });
 
+  // @rule R-FLW-002
   it('with a green report, a step is ready when the test holding it passed', async () => {
     const catalog = await loadCatalog(FLOWS);
     const report = await readTestReport(FLOWS, FLOWS, 'reports/green.json');
@@ -145,7 +148,9 @@ describe('flowStatus', () => {
       },
     ]);
   });
+  // @endrule R-FLW-002
 
+  // @rule R-FLW-002
   it('shows a red test as failed and a skipped one as skipped', async () => {
     const catalog = await loadCatalog(FLOWS);
     const report = await readTestReport(FLOWS, FLOWS, 'reports/red.json');
@@ -163,7 +168,9 @@ describe('flowStatus', () => {
       ['failing-tests', 'pending-steps', 'proposed-rules'],
     ]);
   });
+  // @endrule R-FLW-002
 
+  // @rule R-FLW-002
   it('counts a test that passed only on a retry as passed, and a missing test as not run', async () => {
     const catalog = await loadCatalog(FLOWS);
     const red = await readTestReport(FLOWS, FLOWS, 'reports/red.json');
@@ -184,7 +191,9 @@ describe('flowStatus', () => {
       S5: 'untested',
     });
   });
+  // @endrule R-FLW-002
 
+  // @rule R-FLW-002
   it('flags a step that cites an unknown or deprecated rule', async () => {
     const catalog = await loadCatalog(FLOWS);
     const flow = catalog.flows.find((item) => item.id === 'F-TKT-001');
@@ -206,6 +215,7 @@ describe('flowStatus', () => {
       { id: 'R-TKT-404', status: null },
     ]);
   });
+  // @endrule R-FLW-002
 });
 
 describe('reading a Playwright report', () => {
@@ -269,6 +279,7 @@ describe('reading a Playwright report', () => {
 });
 
 describe('flowsUsingRule', () => {
+  // @rule R-FLW-004
   it('lists the steps and preconditions of each flow that cite a rule', async () => {
     const catalog = await loadCatalog(FLOWS);
 
@@ -281,4 +292,5 @@ describe('flowsUsingRule', () => {
     ).toEqual([{ id: 'F-AGE-001', preconditions: ['P1'], steps: ['S1', 'S4'] }]);
     expect(flowsUsingRule(catalog.flows, 'R-CLI-001')).toEqual([]);
   });
+  // @endrule R-FLW-004
 });
