@@ -417,6 +417,8 @@ describe('impact', () => {
         'Tests tagging R-BIL-001 (2):',
         '  tests/billing/invoice_test.go:3',
         '  tests/clients/test_create.py:6',
+        'Flows using R-BIL-001 (0):',
+        '  (none)',
         '',
       ].join('\n'),
     );
@@ -429,6 +431,8 @@ describe('impact', () => {
         'Files matched by anchors (1):',
         '  src/clients/create.go',
         'Tests tagging R-CLI-002 (0):',
+        '  (none)',
+        'Flows using R-CLI-002 (0):',
         '  (none)',
         '',
       ].join('\n'),
@@ -443,6 +447,7 @@ describe('impact', () => {
         { file: 'tests/clients/test_create.py', line: 1 },
         { file: 'tests/clients/test_create.py', line: 6 },
       ],
+      flows: [],
     });
   });
 

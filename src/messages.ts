@@ -14,6 +14,7 @@ export interface Messages {
   ofType: (type: string) => string | undefined;
   minLength: (limit: number) => string | undefined;
   minimum: (limit: number) => string | undefined;
+  minItems: (limit: number) => string | undefined;
   pattern: (pattern: string) => string | undefined;
   missingRulesDir: string;
   missingContextFile: string;
@@ -136,6 +137,7 @@ const EN: Messages = {
   ofType: () => undefined,
   minLength: () => undefined,
   minimum: () => undefined,
+  minItems: () => undefined,
   pattern: () => undefined,
   missingRulesDir: 'directory does not exist',
   missingContextFile: 'has no _context.md',
@@ -315,6 +317,8 @@ const ES: Messages = {
   minLength: (limit) =>
     limit === 1 ? 'no puede estar vacío' : `debe tener al menos ${limit} caracteres`,
   minimum: (limit) => `debe ser mayor o igual que ${limit}`,
+  minItems: (limit) =>
+    limit === 1 ? 'no puede estar vacía' : `debe tener al menos ${limit} elementos`,
   pattern: (pattern) => `debe cumplir el patrón "${pattern}"`,
   missingRulesDir: 'el directorio no existe',
   missingContextFile: 'no tiene _context.md',

@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { rulesForPath } from '../catalog/anchors.ts';
 import { createEvidenceResolver, type EvidenceLink } from '../catalog/evidence.ts';
 import { expandGlobs, toRepoPath } from '../catalog/files.ts';
+import { flowsUsingRule } from '../catalog/flows.ts';
 import type { Catalog } from '../catalog/load.ts';
 import {
   scanImplementations,
@@ -18,6 +19,7 @@ import type {
   RuleOrigin,
   RuleStatus,
 } from '../format/types.ts';
+import { flowMessages } from '../flow-messages.ts';
 import { messages } from '../messages.ts';
 import {
   CliError,
@@ -108,6 +110,8 @@ export interface ImpactJson {
   id: string;
   files: string[];
   tests: TagLocation[];
+  /** The flows whose steps or preconditions cite the rule. */
+  flows: { id: string; title: string; preconditions: string[]; steps: string[] }[];
 }
 
 export interface AffectedJson {
@@ -505,10 +509,18 @@ export async function impactCommand(
   const warn = gitFallbackWarning(io, catalog.config.language);
   const files = await expandGlobs(catalog.root, rule.anchors, warn);
   const tests = (await scanTestTags(catalog.root, catalog.config.testGlobs, warn)).get(id) ?? [];
+  const uses = flowsUsingRule(catalog.flows, id);
   if (json) {
-    writeJson(io, { id, files, tests } satisfies ImpactJson);
+    const flows = uses.map((use) => ({
+      id: use.flow.id,
+      title: use.flow.title,
+      preconditions: use.preconditions,
+      steps: use.steps,
+    }));
+    writeJson(io, { id, files, tests, flows } satisfies ImpactJson);
     return;
   }
+  const flowText = flowMessages(catalog.config.language);
   writeLines(io, [
     `${rule.id}: ${rule.summary}`,
     text.filesMatched(files.length),
@@ -516,6 +528,11 @@ export async function impactCommand(
     text.testsTagging(rule.id, tests.length),
     ...indent(
       tests.map((test) => `${test.file}:${test.line}`),
+      text.none,
+    ),
+    flowText.flowsUsing(rule.id, uses.length),
+    ...indent(
+      uses.map((use) => `${use.flow.id} ${[...use.preconditions, ...use.steps].join(', ')}`),
       text.none,
     ),
   ]);

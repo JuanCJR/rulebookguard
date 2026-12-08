@@ -11,6 +11,8 @@ export interface DiagramNode {
   muted?: boolean;
   /** Drawn dashed: what an agent extracted and no person validated yet. */
   unvalidated?: boolean;
+  /** Colors the box by the state of a flow step, such as `ready` or `failed`. */
+  state?: string;
 }
 
 /** An arrow between two boxes, labeled in business words. */
@@ -53,6 +55,12 @@ const STYLE = [
   '.rbg-edge path{fill:none;stroke:var(--sl-color-gray-3);stroke-width:1.5}',
   '.rbg-edge.rbg-unvalidated path{stroke-dasharray:6 4}',
   '.rbg-arrow{fill:var(--sl-color-gray-3)}',
+  // The state of a flow step; the badge also spells it out, so color is never the only cue.
+  '.rbg-state-ready rect{fill:var(--sl-color-green-low);stroke:var(--sl-color-green)}',
+  '.rbg-state-failed rect{fill:var(--sl-color-red-low);stroke:var(--sl-color-red);stroke-width:2.5}',
+  '.rbg-state-untested rect{fill:var(--sl-color-orange-low);stroke:var(--sl-color-orange);stroke-dasharray:6 4}',
+  '.rbg-state-proposed-rules rect,.rbg-state-invalid-rules rect{fill:var(--sl-color-purple-low);stroke:var(--sl-color-purple)}',
+  '.rbg-state-skipped rect,.rbg-state-not-run rect{fill:var(--sl-color-gray-6);stroke:var(--sl-color-gray-3);stroke-dasharray:2 4}',
   '.rbg-label{font-size:12px;fill:var(--sl-color-gray-2);paint-order:stroke;stroke:var(--sl-color-bg);stroke-width:4px;stroke-linejoin:round}',
 ].join('');
 
@@ -277,6 +285,7 @@ function nodeSvg({ node, x, y, text }: Box, height: number): string {
     'rbg-node',
     node.muted === true ? 'rbg-muted' : undefined,
     node.unvalidated === true ? 'rbg-unvalidated' : undefined,
+    node.state === undefined ? undefined : `rbg-state-${node.state}`,
   ]
     .filter((item) => item !== undefined)
     .join(' ');

@@ -150,3 +150,113 @@ export function findRuleRegions(
   return { regions, problems };
 }
 // @endimplements R-LIN-005
+
+export interface FlowRegion {
+  id: string;
+  line: number;
+  endLine: number;
+}
+
+/** A `@step` marker, with the flow whose region holds it. */
+export interface StepTag {
+  flow: string;
+  id: string;
+  line: number;
+}
+
+export type FlowTagProblemCode =
+  | 'unclosed-flow-tag'
+  | 'unmatched-endflow-tag'
+  | 'step-outside-flow';
+
+export interface FlowTagProblem {
+  code: FlowTagProblemCode;
+  id: string;
+  line: number;
+}
+
+export interface FlowMarkers {
+  regions: FlowRegion[];
+  steps: StepTag[];
+  problems: FlowTagProblem[];
+}
+
+export const FLOW_MARKER_PATTERN: RegExp =
+  /(?<![\w@.-])@(?:(flow|endflow)\s+(F-[A-Z][A-Z0-9]*-[0-9]{3})|step\s+(S[0-9]+))(?![\w-])/g;
+
+// @flow … @endflow regions pair like @rule ones; a @step belongs to the innermost open flow.
+export function findFlowMarkers(source: string): FlowMarkers {
+  const regions: FlowRegion[] = [];
+  const steps: StepTag[] = [];
+  const problems: FlowTagProblem[] = [];
+  const open: { id: string; line: number }[] = [];
+  source.split(/\r?\n/).forEach((text, index) => {
+    if (!COMMENT_LINE.test(text)) {
+      return;
+    }
+    const line = index + 1;
+    for (const match of text.matchAll(FLOW_MARKER_PATTERN)) {
+      const step = match[3];
+      if (step !== undefined) {
+        const flow = open.at(-1);
+        if (flow === undefined) {
+          problems.push({ code: 'step-outside-flow', id: step, line });
+        } else {
+          steps.push({ flow: flow.id, id: step, line });
+        }
+        continue;
+      }
+      const id = match[2] as string;
+      if (match[1] === 'flow') {
+        open.push({ id, line });
+        continue;
+      }
+      const at = open.map((tag) => tag.id).lastIndexOf(id);
+      if (at === -1) {
+        problems.push({ code: 'unmatched-endflow-tag', id, line });
+        continue;
+      }
+      for (const inner of open.splice(at + 1)) {
+        problems.push({ code: 'unclosed-flow-tag', ...inner });
+      }
+      const start = open.pop() as { id: string; line: number };
+      regions.push({ ...start, endLine: line });
+    }
+  });
+  for (const tag of open) {
+    problems.push({ code: 'unclosed-flow-tag', ...tag });
+  }
+  problems.sort((a, b) => a.line - b.line);
+  return { regions, steps, problems };
+}
+
+export interface MisplacedFlowMarker {
+  marker: '@flow' | '@endflow' | '@step';
+  id: string;
+  line: number;
+}
+
+const ANY_FLOW_MARKER_PATTERN =
+  /(?<![\w@.-])(@(?:end)?flow|@step)\s+(F-[A-Z][A-Z0-9]*-[0-9]{3}|S[0-9]+)(?![\w-])/g;
+
+// Like findMisplacedMarkers, for the flow markers.
+export function findMisplacedFlowMarkers(source: string): MisplacedFlowMarker[] {
+  const found: MisplacedFlowMarker[] = [];
+  source.split(/\r?\n/).forEach((text, index) => {
+    if (COMMENT_LINE.test(text)) {
+      return;
+    }
+    const start = commentStart(text);
+    if (start === undefined) {
+      return;
+    }
+    for (const match of text.slice(start).matchAll(ANY_FLOW_MARKER_PATTERN)) {
+      const marker = match[1] as MisplacedFlowMarker['marker'];
+      const id = match[2] as string;
+      if ((marker === '@step') === id.startsWith('S')) {
+        found.push({ marker, id, line: index + 1 });
+      }
+    }
+  });
+  return found;
+}

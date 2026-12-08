@@ -2,6 +2,15 @@ import { createEvidenceResolver, type EvidenceLink } from '../catalog/evidence.t
 import { expandGlobs, type GitFallbackListener } from '../catalog/files.ts';
 import { runGit } from '../catalog/git.ts';
 import type { Catalog } from '../catalog/load.ts';
+import {
+  flowStatus,
+  flowsUsingRule,
+  scanFlowMarkers,
+  sortFlows,
+  type FlowStatus,
+  type FlowUse,
+} from '../catalog/flows.ts';
+import type { TestReport } from '../catalog/playwright.ts';
 import { scanTestRegions, type TagLocation } from '../catalog/tags.ts';
 import { lintCatalog, type LintFinding } from '../commands/lint.ts';
 import type { ContextDoc, RuleDoc } from '../format/types.ts';
@@ -26,12 +35,18 @@ export interface SiteRule {
   supersededBy: string | undefined;
   /** The rule's evidence entries with the lines they resolve to. */
   evidence: EvidenceLink[];
+  /** The flows whose steps or preconditions cite the rule. */
+  flows: FlowUse[];
 }
 
 export interface SiteData {
   contexts: ContextDoc[];
   rules: SiteRule[];
   findings: LintFinding[];
+  /** Every flow with the state of its steps, sorted by id. */
+  flows: FlowStatus[];
+  /** The Playwright report the states come from, when one was given. */
+  report?: string;
 }
 
 const FIELD = '\u001f';
@@ -39,8 +54,10 @@ const FIELD = '\u001f';
 export async function siteData(
   catalog: Catalog,
   onGitFallback?: GitFallbackListener,
+  report?: TestReport,
 ): Promise<SiteData> {
   const scan = await scanTestRegions(catalog.root, catalog.config.testGlobs, onGitFallback);
+  const flowScan = await scanFlowMarkers(catalog, scan);
   const byId = new Map(catalog.rules.map((rule) => [rule.id, rule]));
   const rules = [...catalog.rules].sort((a, b) => compare(a.id, b.id));
   const resolveEvidence = rules.some((rule) => (rule.evidence?.length ?? 0) > 0)
@@ -60,9 +77,12 @@ export async function siteData(
           resolveEvidence === undefined
             ? []
             : await Promise.all((rule.evidence ?? []).map(resolveEvidence)),
+        flows: flowsUsingRule(catalog.flows, rule.id),
       })),
     ),
     findings: await lintCatalog(catalog, scan, onGitFallback),
+    flows: sortFlows(catalog.flows).map((flow) => flowStatus(flow, byId, flowScan, report)),
+    ...(report === undefined ? {} : { report: report.file }),
   };
 }
 

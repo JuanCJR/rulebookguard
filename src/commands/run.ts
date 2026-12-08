@@ -3,6 +3,7 @@ import { formatIssue, FormatError } from '../format/errors.ts';
 import type { RuleLanguage } from '../format/types.ts';
 import { CliError, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, openCatalog, type CliIo } from './io.ts';
 import { EXPORT_USAGE, exportCommand } from './export.ts';
+import { flowShowCommand, flowsCommand, flowStatusCommand } from './flows.ts';
 import { hookCommand } from './hook.ts';
 import { initCommand } from './init.ts';
 import { lintCommand } from './lint.ts';
@@ -37,10 +38,18 @@ Commands:
   for <path> [--json]                                active rules anchored to a path
   for --changed <ref> [--json]                       active rules anchored to the files changed since <ref>,
                                                      each with those files
-  impact <id> [--json]                               files matched by a rule's anchors and tests tagging it
+  impact <id> [--json]                               files matched by a rule's anchors, tests tagging it
+                                                     and flows citing it
   affected [--path <p>]... [--search <text>]... [--json]
                                                      the rules a change touches: active rules anchored to each
                                                      path, rules holding each text, and their contexts
+  flows [--epic <e>] [--actor <a>] [--status <s>] [--report <file>] [--json]
+                                                     the flows with their state and ready steps;
+                                                     --status: closed, failing-tests, pending-steps or
+                                                     proposed-rules, --report: a Playwright JSON report
+  flow show <id> [--json]                            a flow's preconditions, steps, rules, stories and tests
+  flow status <id> [--report <file>] [--json]        the state of each step of a flow; with --report, a step
+                                                     is ready only when the test that holds it passed
   new <context> [--prefix <P>]                       scaffold the next free rule id as a proposed rule;
                                                      creates the context first when it does not exist,
                                                      --prefix: its id prefix (default: first 3 letters)
@@ -64,9 +73,11 @@ Commands:
   mcp [--project <dir>]                              MCP server over stdio with rules_for, rules_show, contexts,
                                                      rules_list, rules_search, rules_affected and lint;
                                                      --project: directory to find the rulebook from (default: cwd)
-  site:generate [--out <dir>] [--base <path>]        build the read-only static site of the rulebook (alias: site);
-                                                     --out: output directory (default: site), --base: URL path
-  site:run [--out <dir>] [--base <path>] [--port <n>]
+  site:generate [--out <dir>] [--base <path>] [--report <file>]
+                                                     build the read-only static site of the rulebook (alias: site);
+                                                     --out: output directory (default: site), --base: URL path,
+                                                     --report: a Playwright JSON report for the flow pages
+  site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]
                                                      build the site, then serve it on 127.0.0.1 until Ctrl+C;
                                                      --port: port to serve on (default: 4321)
                                                      site commands need @rulebookguard/site installed
@@ -77,6 +88,8 @@ Exit codes: 0 success, 1 failure (lint: any error), 2 usage error.
 interface CommandSpec {
   usage: string;
   argument?: string;
+  /** A second positional argument, after `argument`. */
+  secondArgument?: string;
   /** An option that replaces the argument. */
   argumentUnless?: string;
   options: ParseArgsOptionsConfig;
@@ -86,7 +99,17 @@ const JSON_OPTION: ParseArgsOptionsConfig = { json: { type: 'boolean' } };
 
 const AFFECTED_USAGE = 'rulebookguard affected [--path <p>]... [--search <text>]... [--json]';
 
-const SITE_OPTIONS: ParseArgsOptionsConfig = { out: { type: 'string' }, base: { type: 'string' } };
+const FLOWS_USAGE =
+  'rulebookguard flows [--epic <e>] [--actor <a>] [--status <s>] [--report <file>] [--json]';
+
+const FLOW_USAGE =
+  'rulebookguard flow show <id> [--json] | rulebookguard flow status <id> [--report <file>] [--json]';
+
+const SITE_OPTIONS: ParseArgsOptionsConfig = {
+  out: { type: 'string' },
+  base: { type: 'string' },
+  report: { type: 'string' },
+};
 
 const COMMANDS: Record<string, CommandSpec> = {
   init: {
@@ -120,6 +143,22 @@ const COMMANDS: Record<string, CommandSpec> = {
       search: { type: 'string', multiple: true },
     },
   },
+  flows: {
+    usage: FLOWS_USAGE,
+    options: {
+      ...JSON_OPTION,
+      epic: { type: 'string' },
+      actor: { type: 'string' },
+      status: { type: 'string' },
+      report: { type: 'string' },
+    },
+  },
+  flow: {
+    usage: FLOW_USAGE,
+    argument: 'show|status',
+    secondArgument: 'id',
+    options: { ...JSON_OPTION, report: { type: 'string' } },
+  },
   new: {
     usage: 'rulebookguard new <context> [--prefix <P>]',
     argument: 'context',
@@ -129,15 +168,15 @@ const COMMANDS: Record<string, CommandSpec> = {
   hook: { usage: 'rulebookguard hook', options: {} },
   mcp: { usage: 'rulebookguard mcp [--project <dir>]', options: { project: { type: 'string' } } },
   site: {
-    usage: 'rulebookguard site [--out <dir>] [--base <path>]',
+    usage: 'rulebookguard site [--out <dir>] [--base <path>] [--report <file>]',
     options: SITE_OPTIONS,
   },
   'site:generate': {
-    usage: 'rulebookguard site:generate [--out <dir>] [--base <path>]',
+    usage: 'rulebookguard site:generate [--out <dir>] [--base <path>] [--report <file>]',
     options: SITE_OPTIONS,
   },
   'site:run': {
-    usage: 'rulebookguard site:run [--out <dir>] [--base <path>] [--port <n>]',
+    usage: 'rulebookguard site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]',
     options: { ...SITE_OPTIONS, port: { type: 'string' } },
   },
   lint: {
@@ -172,7 +211,7 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
   if (spec === undefined) {
     throw new CliError(`Unknown command "${name}".\n${USAGE.trimEnd()}`, EXIT_USAGE);
   }
-  const { values, argument } = parse(spec, rest);
+  const { values, argument, second } = parse(spec, rest);
   const json = values.json === true;
   if (name === 'hook') {
     await hookCommand(io);
@@ -189,6 +228,7 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
       base: values.base as string | undefined,
       serve: name === 'site:run',
       port: sitePort(values.port as string | undefined, spec.usage),
+      report: values.report as string | undefined,
     });
     return EXIT_OK;
   }
@@ -219,8 +259,36 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
       throw new CliError(`Search text is empty. Usage: ${spec.usage}`, EXIT_USAGE);
     }
   }
+  if (name === 'flow' && argument !== 'show' && argument !== 'status') {
+    throw new CliError(
+      `Unknown flow subcommand "${argument}": expected show or status. Usage: ${spec.usage}`,
+      EXIT_USAGE,
+    );
+  }
+  if (name === 'flow' && argument === 'show' && values.report !== undefined) {
+    throw new CliError(`flow show takes no --report. Usage: ${spec.usage}`, EXIT_USAGE);
+  }
   const catalog = await openCatalog(io);
   switch (name) {
+    case 'flows':
+      await flowsCommand(catalog, io, {
+        epic: values.epic as string | undefined,
+        actor: values.actor as string | undefined,
+        status: values.status as string | undefined,
+        report: values.report as string | undefined,
+        json,
+      });
+      break;
+    case 'flow':
+      if (argument === 'show') {
+        await flowShowCommand(catalog, io, second, json);
+      } else {
+        await flowStatusCommand(catalog, io, second, {
+          report: values.report as string | undefined,
+          json,
+        });
+      }
+      break;
     case 'contexts':
       contextsCommand(catalog, io, json);
       break;
@@ -284,7 +352,7 @@ function sitePort(value: string | undefined, usage: string): number | undefined 
 function parse(
   spec: CommandSpec,
   args: string[],
-): { values: Record<string, unknown>; argument: string } {
+): { values: Record<string, unknown>; argument: string; second: string } {
   let parsed: { values: Record<string, unknown>; positionals: string[] };
   try {
     parsed = parseArgs({ args, options: spec.options, allowPositionals: true, strict: true });
@@ -293,9 +361,11 @@ function parse(
   }
   const replaced =
     spec.argumentUnless !== undefined && parsed.values[spec.argumentUnless] !== undefined;
-  const expected = spec.argument === undefined || replaced ? 0 : 1;
+  const expected =
+    spec.argument === undefined || replaced ? 0 : spec.secondArgument === undefined ? 1 : 2;
   if (parsed.positionals.length < expected) {
-    throw new CliError(`Missing argument <${spec.argument}>. Usage: ${spec.usage}`, EXIT_USAGE);
+    const missing = parsed.positionals.length === 0 ? spec.argument : spec.secondArgument;
+    throw new CliError(`Missing argument <${missing}>. Usage: ${spec.usage}`, EXIT_USAGE);
   }
   if (parsed.positionals.length > expected) {
     throw new CliError(
@@ -303,5 +373,9 @@ function parse(
       EXIT_USAGE,
     );
   }
-  return { values: parsed.values, argument: parsed.positionals[0] ?? '' };
+  return {
+    values: parsed.values,
+    argument: parsed.positionals[0] ?? '',
+    second: parsed.positionals[1] ?? '',
+  };
 }

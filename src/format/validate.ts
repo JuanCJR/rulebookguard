@@ -1,21 +1,30 @@
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import configSchema from '../../schemas/v1/config.schema.json' with { type: 'json' };
+import flowSchema from '../../schemas/v1/flow.schema.json' with { type: 'json' };
 import contextSchema from '../../schemas/v1/context.schema.json' with { type: 'json' };
 import ruleSchema from '../../schemas/v1/rule.schema.json' with { type: 'json' };
 import { FormatError, type FormatIssue } from './errors.ts';
 import { messages, type Messages } from '../messages.ts';
-import type { ContextFrontmatter, ParseOptions, RuleFrontmatter, RulebookConfig } from './types.ts';
+import type {
+  ContextFrontmatter,
+  FlowFrontmatter,
+  ParseOptions,
+  RuleFrontmatter,
+  RulebookConfig,
+} from './types.ts';
 
-const ajv = new Ajv2020({ allErrors: true, useDefaults: true });
+const ajv = new Ajv2020({ allErrors: true, useDefaults: true, allowUnionTypes: true });
 
 export const validators: {
   config: ValidateFunction<RulebookConfig>;
   context: ValidateFunction<ContextFrontmatter>;
   rule: ValidateFunction<RuleFrontmatter>;
+  flow: ValidateFunction<FlowFrontmatter>;
 } = {
   config: ajv.compile<RulebookConfig>(configSchema),
   context: ajv.compile<ContextFrontmatter>(contextSchema),
   rule: ajv.compile<RuleFrontmatter>(ruleSchema),
+  flow: ajv.compile<FlowFrontmatter>(flowSchema),
 };
 
 export function validate<T>(
@@ -57,6 +66,8 @@ function toIssue(error: ErrorObject, file: string, text: Messages): FormatIssue 
       return withField(file, base, text.ofType(String(params.type)) ?? fallback);
     case 'minLength':
       return withField(file, base, text.minLength(Number(params.limit)) ?? fallback);
+    case 'minItems':
+      return withField(file, base, text.minItems(Number(params.limit)) ?? fallback);
     case 'minimum':
       return withField(file, base, text.minimum(Number(params.limit)) ?? fallback);
     default:

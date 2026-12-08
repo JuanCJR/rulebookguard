@@ -16,6 +16,10 @@ export interface RulebookConfig {
   contextBudget: number;
   /** Language the generated rule text is written in; `en` when unset. */
   language?: RuleLanguage;
+  /** Where the flows live; `docs/flows` when unset. */
+  flowsDir?: string;
+  /** The id prefixes flows may use, each with a one-line summary. */
+  flowPrefixes?: Record<string, string>;
 }
 
 /** `crosscutting` marks a context that applies to every domain, such as auditing. */
@@ -78,6 +82,44 @@ export interface RuleFrontmatter {
 }
 
 export interface RuleDoc extends RuleFrontmatter {
+  file: string;
+  body: string;
+}
+
+/** Configuration a flow needs before its first step, such as a catalog entry. */
+export interface FlowPrecondition {
+  id: string;
+  description: string;
+  rules?: string[];
+}
+
+/** One business step of a flow: who acts, where, what they do and what they see. */
+export interface FlowStep {
+  id: string;
+  actor: string;
+  screen: string;
+  does: string;
+  /** In business words; `{name}` stands where a concrete value goes. */
+  sees: string;
+  rules?: string[];
+  stories?: string[];
+  /** The steps that may follow; none at an end. */
+  next?: string[];
+}
+
+export interface FlowFrontmatter {
+  id: string;
+  title: string;
+  epic?: string;
+  actors: string[];
+  /** Test files the flow's steps must be marked in; when unset, any file of testGlobs. */
+  e2e?: string | string[];
+  preconditions?: FlowPrecondition[];
+  /** The first step starts the flow. */
+  steps: FlowStep[];
+}
+
+export interface FlowDoc extends FlowFrontmatter {
   file: string;
   body: string;
 }

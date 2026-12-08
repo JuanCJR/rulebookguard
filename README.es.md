@@ -250,33 +250,109 @@ Lo que decidió la revisión puede no estar todavía en el código. `/rulebookgu
 
 El ciclo completo son dos comandos: `/rulebookguard:rule-review <contexto>` (si el contexto no tiene reglas, primero lo mina; después, las preguntas), luego `/rulebookguard:rule-implement <contexto>`, y otra vez `rule-review` para activar lo que quedó listo.
 
+## Flujos
+
+Un flujo es el recorrido, de punta a punta, que tiene que funcionar para dar por terminada una funcionalidad: quién actúa, en qué pantalla, qué hace, qué ve y qué paso sigue. Cada paso cita las reglas que lo gobiernan y las historias que lo construyen. Un flujo está **cerrado** cuando todos sus pasos están listos y pasa el test E2E que lo recorre. Los flujos son opcionales: un rulebook sin `flowsDir` no tiene ninguno.
+
+Un archivo Markdown por flujo en `flowsDir` (`docs/flows` por defecto), con cualquier nombre; se omiten `README.md` y los archivos que empiezan con `_`. El prefijo del id tiene que estar declarado en [`flowPrefixes`](#configuración).
+
+```yaml
+---
+id: F-AGE-001
+title: Agendar una orden con el cliente antes de despacharla
+epic: KAN-441
+actors: [Coordinador, Operador de mesa]
+preconditions:
+  - id: P1
+    description: El tipo de orden «Instalación» requiere agendamiento
+    rules: [R-AGE-001]
+steps:
+  - id: S1
+    actor: Coordinador
+    screen: Bandeja › Nueva orden
+    does: Crea una orden de instalación y la publica
+    sees: La orden queda «Pendiente por agendar» con {intentos} intentos
+    rules: [R-AGE-001]
+    stories: [KAN-443]
+    next: [S2, S5]
+  # ...
+---
+Texto libre sobre el flujo.
+```
+
+| Campo           | Obligatorio | Significado                                                                                                                                       |
+| --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | sí          | `F-<PREFIJO>-<NNN>`, con un prefijo declarado en `flowPrefixes`                                                                                   |
+| `title`         | sí          | el objetivo del usuario, en una línea                                                                                                             |
+| `actors`        | sí          | los roles que actúan, en palabras del negocio                                                                                                     |
+| `steps`         | sí          | `id` (`S1`…), `actor`, `screen`, `does`, `sees` (obligatorios), `rules`, `stories`, `next` (los pasos que pueden seguir; ninguno al final)        |
+| `epic`          | no          | la clave de la épica, como la nombra tu gestor de tareas                                                                                          |
+| `preconditions` | no          | `id` (`P1`…), `description`, `rules`: la configuración que el flujo necesita antes de S1                                                          |
+| `e2e`           | no          | una ruta o una lista: los archivos de test que recorren el flujo. Se leen aunque estén fuera de `testGlobs`, y solo cuentan las regiones en ellos |
+
+Marca como `{marcadores}` en `sees` los valores que cambian en cada corrida; el sitio los resalta. Los pasos viven solo en el frontmatter: el sitio dibuja el recorrido y la tabla.
+
+### Vincular tests E2E: `@flow` … `@endflow` y `@step`
+
+```ts
+// @flow F-AGE-001
+test('agendar después de un intento fallido', async ({ browser }) => {
+  // @step S1
+  // ...
+  // @step S2
+  // ...
+});
+// @endflow F-AGE-001
+```
+
+Un `@step` pertenece a la región `@flow` abierta más interna. Las marcas siguen las mismas reglas de comentario que `@rule`. Mientras un flujo no tenga región, `lint` avisa `untested-flow` una vez; desde entonces, cada paso sin `@step` es un error `untested-step`.
+
+### Estado
+
+| Estado del paso  | Cuándo                                                   |
+| ---------------- | -------------------------------------------------------- |
+| `untested`       | ningún `@step` lo marca dentro de una región de su flujo |
+| `failed`         | con reporte: falló el test que rodea su `@step`          |
+| `skipped`        | con reporte: ese test se saltó                           |
+| `not-run`        | con reporte: el reporte no tiene ese test                |
+| `invalid-rules`  | cita una regla desconocida o deprecated                  |
+| `proposed-rules` | cita una regla proposed                                  |
+| `ready`          | ninguno de los anteriores                                |
+
+Un flujo está `closed` cuando todas sus precondiciones y pasos están listos. Si no, su estado es el primero de `failing-tests`, `pending-steps` (sin test, saltados o sin resultado) y `proposed-rules`.
+
+El reporte es un [reporte JSON de Playwright](https://playwright.dev/docs/test-reporters#json-reporter) (`--reporter=json`). El test de un paso es el test del mismo archivo que empieza en su `@step` o antes, dentro de su región; un test que corrió en varios proyectos cuenta su peor resultado, y uno flaky cuenta como pasado. Los tests E2E suelen correr en local o de noche, así que sin reporte el estado igual muestra qué pasos no tienen test y cuáles citan reglas proposed. rulebookguard nunca corre los tests ni lee tu gestor de tareas: las [skills](#plugin-de-claude-code) `flow-map` y `flow-review` lo hacen con los conectores del agente.
+
 ## Comandos
 
 `rulebookguard --help` los lista. Códigos de salida: `0` éxito, `1` fallo (id o contexto desconocido, falta la configuración, errores de lint, errores de git), `2` error de uso (comando u opción desconocidos, argumento faltante o sobrante). `lint` también sale con 2 cuando no puede ejecutarse: falta la configuración o no es válida, o `--base` no puede comparar.
 
-| Comando                                       | Qué hace                                                                       |
-| --------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`init <context>`](#init)                     | crea la configuración, un primer contexto y, opcionalmente, la CI              |
-| [`contexts`](#contexts-list-show-search)      | el mapa de contextos (L0)                                                      |
-| [`list`](#contexts-list-show-search)          | ids y resúmenes de las reglas (L1)                                             |
-| [`show <id>`](#contexts-list-show-search)     | la regla completa (L2)                                                         |
-| [`search <text>`](#contexts-list-show-search) | reglas que contienen todas las palabras de un texto                            |
-| [`for <path>`](#for)                          | las reglas activas ancladas a un archivo                                       |
-| [`for --changed <ref>`](#for)                 | las reglas activas ancladas a los archivos cambiados desde una ref             |
-| [`impact <id>`](#impact)                      | los archivos y tests que toca una regla                                        |
-| [`affected`](#affected)                       | las reglas que toca un cambio, por archivo y por palabra clave                 |
-| [`new <context>`](#new)                       | crea el esqueleto de la siguiente regla de un contexto                         |
-| [`lint`](#lint)                               | revisa todo el catálogo y, opcionalmente, los cambios desde una ref            |
-| [`export gherkin`](#export)                   | escribe los escenarios de las reglas como archivos `.feature` de Cucumber      |
-| [`export cursor\|copilot\|kiro`](#export)     | escribe las reglas activas como archivos de reglas de otras herramientas de IA |
-| [`export agents-md`](#export)                 | mantiene un índice de las reglas activas en `AGENTS.md`                        |
-| [`export kiro-agents`](#export)               | escribe los agentes `rule-author` y `rule-miner` para Kiro                     |
-| [`hook`](#hook)                               | hook de Claude Code que inyecta las reglas de un archivo y el protocolo        |
-| [`mcp`](#mcp)                                 | servidor MCP para agentes de IA                                                |
-| [`site:generate`](#site)                      | genera un sitio estático del rulebook                                          |
-| [`site:run`](#site)                           | genera el sitio y lo sirve localmente                                          |
+| Comando                                            | Qué hace                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [`init <context>`](#init)                          | crea la configuración, un primer contexto y, opcionalmente, la CI              |
+| [`contexts`](#contexts-list-show-search)           | el mapa de contextos (L0)                                                      |
+| [`list`](#contexts-list-show-search)               | ids y resúmenes de las reglas (L1)                                             |
+| [`show <id>`](#contexts-list-show-search)          | la regla completa (L2)                                                         |
+| [`search <text>`](#contexts-list-show-search)      | reglas que contienen todas las palabras de un texto                            |
+| [`for <path>`](#for)                               | las reglas activas ancladas a un archivo                                       |
+| [`for --changed <ref>`](#for)                      | las reglas activas ancladas a los archivos cambiados desde una ref             |
+| [`impact <id>`](#impact)                           | los archivos y tests que toca una regla                                        |
+| [`affected`](#affected)                            | las reglas que toca un cambio, por archivo y por palabra clave                 |
+| [`flows`](#flows-flow-show-flow-status)            | los flujos con su estado y sus pasos listos                                    |
+| [`flow show <id>`](#flows-flow-show-flow-status)   | el flujo completo, con las marcas de cada paso                                 |
+| [`flow status <id>`](#flows-flow-show-flow-status) | el estado de cada paso, opcionalmente desde un reporte de tests                |
+| [`new <context>`](#new)                            | crea el esqueleto de la siguiente regla de un contexto                         |
+| [`lint`](#lint)                                    | revisa todo el catálogo y, opcionalmente, los cambios desde una ref            |
+| [`export gherkin`](#export)                        | escribe los escenarios de las reglas como archivos `.feature` de Cucumber      |
+| [`export cursor\|copilot\|kiro`](#export)          | escribe las reglas activas como archivos de reglas de otras herramientas de IA |
+| [`export agents-md`](#export)                      | mantiene un índice de las reglas activas en `AGENTS.md`                        |
+| [`export kiro-agents`](#export)                    | escribe los agentes `rule-author` y `rule-miner` para Kiro                     |
+| [`hook`](#hook)                                    | hook de Claude Code que inyecta las reglas de un archivo y el protocolo        |
+| [`mcp`](#mcp)                                      | servidor MCP para agentes de IA                                                |
+| [`site:generate`](#site)                           | genera un sitio estático del rulebook                                          |
+| [`site:run`](#site)                                | genera el sitio y lo sirve localmente                                          |
 
-Los comandos de lectura (`contexts`, `list`, `show`, `search`, `for`, `impact`, `affected`) aceptan `--json`. Si el catálogo tiene problemas, igual se ejecutan e imprimen una advertencia en stderr que remite a `lint`.
+Los comandos de lectura (`contexts`, `list`, `show`, `search`, `for`, `impact`, `affected`, `flows`, `flow show`, `flow status`) aceptan `--json`. Si el catálogo tiene problemas, igual se ejecutan e imprimen una advertencia en stderr que remite a `lint`.
 
 ### `init`
 
@@ -369,7 +445,7 @@ R-CLI-001 (clients): A client document number is unique per country.
 
 ### `impact`
 
-`impact <id>`: los archivos que coinciden con los anchors de una regla y los tests que la marcan. Sale con 1: id desconocido.
+`impact <id>`: los archivos que coinciden con los anchors de una regla, los tests que la marcan y los [flujos](#flujos) cuyos pasos o precondiciones la citan. Sale con 1: id desconocido.
 
 ```sh
 $ rulebookguard impact R-CLI-001
@@ -379,6 +455,8 @@ Files matched by anchors (2):
   src/clients/update.ts
 Tests tagging R-CLI-001 (1):
   src/clients/create.test.ts:12
+Flows using R-CLI-001 (1):
+  F-CLI-001 P1, S2
 ```
 
 ### `affected`
@@ -394,6 +472,32 @@ src/clients/create.go
   (none)
 Contexts: billing, clients
 ```
+
+### `flows`, `flow show`, `flow status`
+
+`flows [--epic <clave>] [--actor <nombre>] [--status <estado>] [--report <archivo>]`: cada [flujo](#flujos) con su estado, sus pasos listos y su épica. `--status` acepta `closed`, `failing-tests`, `pending-steps` o `proposed-rules` y coincide con cualquier marca del flujo.
+
+```sh
+$ rulebookguard flows
+F-AGE-001 [pasos pendientes, 4/5] Agendar una orden con el cliente antes de despacharla (KAN-441)
+F-TKT-001 [cerrado, 5/5] Atender un caso a distancia con un ticket (KAN-453)
+```
+
+`flow show <id>`: el flujo con sus precondiciones, pasos, reglas con su estado, historias, `next` y las marcas `@step` de cada paso. `flow status <id> [--report <archivo>]`: una línea por precondición y paso; con reporte, el test de cada paso y su resultado.
+
+```sh
+$ rulebookguard flow status F-AGE-001 --report results.json
+F-AGE-001: Agendar una orden con el cliente antes de despacharla
+P1 listo
+S1 listo e2e/agendamiento.e2e.ts:5 "agendar después de un intento fallido"
+S2 rojo e2e/agendamiento.e2e.ts:5 "agendar después de un intento fallido"
+S3 listo e2e/agendamiento.e2e.ts:16 "agendar en la primera llamada"
+S4 listo e2e/agendamiento.e2e.ts:16 "agendar en la primera llamada"
+S5 sin test
+3 de 5 pasos listos; 1 de 1 precondición
+```
+
+Sale con 1: id de flujo desconocido, o un reporte que no se puede leer o no es un reporte JSON de Playwright. Sale con 2: un subcomando de `flow` desconocido, o `--report` en `flow show`.
 
 ### `new`
 
@@ -424,42 +528,55 @@ warning context-over-budget docs/rules/clients/_context.md context "clients" has
 
 Formato: `<severity> <code> <file>[:line] <message>`, una línea `hint:` y al final un conteo. `--json`: `{ "findings": [{ "severity", "code", "file", "line"?, "message", "hint" }], "errors", "warnings" }`.
 
-| Severidad | Código                        | Significado                                                                                         |
-| --------- | ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| error     | `untested-rule`               | una regla activa no tiene ningún test que la marque                                                 |
-| error     | `unknown-rule-tag`            | un test marca un id de regla que no existe                                                          |
-| error     | `deprecated-rule-tag`         | un test marca una regla `deprecated`                                                                |
-| error     | `unclosed-rule-tag`           | un `@rule` no tiene su `@endrule`                                                                   |
-| error     | `unmatched-endrule-tag`       | un `@endrule` no tiene un `@rule` abierto del mismo id                                              |
-| error     | `unclosed-implements-tag`     | un `@implements` no tiene su `@endimplements`                                                       |
-| error     | `unmatched-endimplements-tag` | un `@endimplements` no tiene un `@implements` abierto del mismo id                                  |
-| error     | `unknown-implements-tag`      | hay código marcado como implementación de un id de regla que no existe                              |
-| error     | `deprecated-implements-tag`   | hay código marcado como implementación de una regla `deprecated`                                    |
-| error     | `implements-outside-anchors`  | una región `@implements` está en un archivo que su regla no ancla                                   |
-| error     | `unmatched-anchor`            | un glob de anchor no coincide con ningún archivo                                                    |
-| error     | `schema`                      | un archivo de configuración, contexto o regla no cumple el JSON Schema                              |
-| error     | `duplicate-id`                | dos archivos de regla comparten un id                                                               |
-| error     | `file-name-mismatch`          | un archivo de regla no se llama `<id>.md`                                                           |
-| error     | `id-prefix-mismatch`          | un id de regla no usa el prefijo de su contexto                                                     |
-| error     | `context-mismatch`            | un campo `context` no coincide con su directorio                                                    |
-| error     | `missing-context-file`        | un directorio de contexto no tiene `_context.md`                                                    |
-| error     | `missing-rules-dir`           | `rulesDir` no existe                                                                                |
-| error     | `pending-implementation`      | con `--base`: cambió una regla activa, pero ninguna de sus regiones                                 |
-| error     | `invalid-rule-reference`      | `dependsOn` o `conflictsWith` nombra una regla desconocida o a sí misma                             |
-| error     | `dependency-cycle`            | los vínculos `dependsOn` forman un ciclo (se reporta una vez, en su id menor)                       |
-| error     | `active-rule-conflict`        | dos reglas activas donde una lista a la otra en `conflictsWith`                                     |
-| error     | `duplicate-entity`            | dos `_context.md`, o uno dos veces, definen el mismo nombre de entidad                              |
-| error     | `unknown-relation-entity`     | una relación parte de fuera de su contexto o llega a una entidad no definida                        |
-| warning   | `undefined-entity`            | una regla nombra una entidad que ningún contexto define, si su contexto define entidades            |
-| warning   | `deprecated-rule-reference`   | `dependsOn` o `conflictsWith` de una regla propuesta o activa nombra una regla `deprecated`         |
-| warning   | `misplaced-marker`            | un marcador está en un comentario después de código en la misma línea, así que no cuenta            |
-| warning   | `context-over-budget`         | un contexto tiene más reglas propuestas y activas que `contextBudget`                               |
-| warning   | `dead-evidence`               | una entrada de `evidence` nombra un archivo o símbolo que ya no existe                              |
-| warning   | `open-questions`              | una regla activa todavía lista [preguntas para el negocio](#revisar-las-reglas-antes-de-activarlas) |
+| Severidad | Código                        | Significado                                                                                              |
+| --------- | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| error     | `untested-rule`               | una regla activa no tiene ningún test que la marque                                                      |
+| error     | `unknown-rule-tag`            | un test marca un id de regla que no existe                                                               |
+| error     | `deprecated-rule-tag`         | un test marca una regla `deprecated`                                                                     |
+| error     | `unclosed-rule-tag`           | un `@rule` no tiene su `@endrule`                                                                        |
+| error     | `unmatched-endrule-tag`       | un `@endrule` no tiene un `@rule` abierto del mismo id                                                   |
+| error     | `unclosed-implements-tag`     | un `@implements` no tiene su `@endimplements`                                                            |
+| error     | `unmatched-endimplements-tag` | un `@endimplements` no tiene un `@implements` abierto del mismo id                                       |
+| error     | `unknown-implements-tag`      | hay código marcado como implementación de un id de regla que no existe                                   |
+| error     | `deprecated-implements-tag`   | hay código marcado como implementación de una regla `deprecated`                                         |
+| error     | `implements-outside-anchors`  | una región `@implements` está en un archivo que su regla no ancla                                        |
+| error     | `unmatched-anchor`            | un glob de anchor no coincide con ningún archivo                                                         |
+| error     | `schema`                      | un archivo de configuración, contexto, regla o flujo no cumple el JSON Schema                            |
+| error     | `duplicate-id`                | dos archivos de regla, o dos de flujo, comparten un id                                                   |
+| error     | `file-name-mismatch`          | un archivo de regla no se llama `<id>.md`                                                                |
+| error     | `id-prefix-mismatch`          | un id de regla no usa el prefijo de su contexto, o un id de flujo usa un prefijo fuera de `flowPrefixes` |
+| error     | `context-mismatch`            | un campo `context` no coincide con su directorio                                                         |
+| error     | `missing-context-file`        | un directorio de contexto no tiene `_context.md`                                                         |
+| error     | `missing-rules-dir`           | `rulesDir` no existe                                                                                     |
+| error     | `pending-implementation`      | con `--base`: cambió una regla activa, pero ninguna de sus regiones                                      |
+| error     | `invalid-rule-reference`      | `dependsOn` o `conflictsWith` nombra una regla desconocida o a sí misma                                  |
+| error     | `dependency-cycle`            | los vínculos `dependsOn` forman un ciclo (se reporta una vez, en su id menor)                            |
+| error     | `active-rule-conflict`        | dos reglas activas donde una lista a la otra en `conflictsWith`                                          |
+| error     | `duplicate-entity`            | dos `_context.md`, o uno dos veces, definen el mismo nombre de entidad                                   |
+| error     | `unknown-relation-entity`     | una relación parte de fuera de su contexto o llega a una entidad no definida                             |
+| warning   | `undefined-entity`            | una regla nombra una entidad que ningún contexto define, si su contexto define entidades                 |
+| warning   | `deprecated-rule-reference`   | `dependsOn` o `conflictsWith` de una regla propuesta o activa nombra una regla `deprecated`              |
+| warning   | `misplaced-marker`            | un marcador está en un comentario después de código en la misma línea, así que no cuenta                 |
+| warning   | `context-over-budget`         | un contexto tiene más reglas propuestas y activas que `contextBudget`                                    |
+| warning   | `dead-evidence`               | una entrada de `evidence` nombra un archivo o símbolo que ya no existe                                   |
+| warning   | `open-questions`              | una regla activa todavía lista [preguntas para el negocio](#revisar-las-reglas-antes-de-activarlas)      |
+| error     | `unknown-rule-in-flow`        | un paso o precondición de un flujo cita una regla que no existe                                          |
+| error     | `deprecated-rule-in-flow`     | un paso o precondición de un flujo cita una regla deprecated                                             |
+| error     | `untested-step`               | un flujo tiene una región `@flow`, pero un paso no tiene `@step` en ella                                 |
+| error     | `bad-next`                    | el `next` de un paso nombra un paso que el flujo no tiene                                                |
+| error     | `duplicate-step-id`           | un flujo define dos veces un id de paso o de precondición                                                |
+| error     | `bad-e2e`                     | una ruta de `e2e` no existe, o una región está fuera de los archivos `e2e` de su flujo                   |
+| error     | `unclosed-flow-tag`           | un `@flow` no tiene su `@endflow`                                                                        |
+| error     | `unmatched-endflow-tag`       | un `@endflow` no tiene un `@flow` abierto del mismo id                                                   |
+| error     | `unknown-flow-tag`            | un test marca un id de flujo que no existe                                                               |
+| error     | `unknown-step-tag`            | un `@step` está fuera de toda región `@flow`, o nombra un paso que su flujo no tiene                     |
+| error     | `flow-changed`                | con `--base`: cambiaron los pasos o precondiciones de un flujo, pero ninguna de sus regiones             |
+| warning   | `untested-flow`               | un flujo todavía no tiene región `@flow`                                                                 |
+| warning   | `unknown-actor`               | un paso lo hace un actor que el flujo no lista                                                           |
 
 Una configuración no válida se reporta como hallazgos `schema`, con salida 2. Las reglas `deprecated` quedan fuera del chequeo de anchors, del `contextBudget` y de los ciclos de dependencias. Las marcas de un archivo de regla que no cumple el schema no se reportan de nuevo como `unknown-rule-tag`.
 
-**`--base <ref>`** también revisa lo que cambió respecto de `<ref>`: un archivo de regla modificado necesita un cambio dentro de una de sus regiones `@rule` … `@endrule`, o se reporta `pending-implementation`. Una regla cuyos únicos cambios están en su sección `## Decisions`, en su sección `## Questions for the business` o en su `evidence`, o cuyo estado solo pasó de `proposed` a `active`, no cuenta como modificada.
+**`--base <ref>`** también revisa lo que cambió respecto de `<ref>`: un archivo de regla modificado necesita un cambio dentro de una de sus regiones `@rule` … `@endrule`, o se reporta `pending-implementation`. Una regla cuyos únicos cambios están en su sección `## Decisions`, en su sección `## Questions for the business` o en su `evidence`, o cuyo estado solo pasó de `proposed` a `active`, no cuenta como modificada. Un flujo con región cuyos pasos o precondiciones cambiaron necesita un cambio dentro de una de sus regiones `@flow`, o se reporta `flow-changed`; sus historias, título, épica y cuerpo no cuentan.
 
 ```sh
 $ rulebookguard lint --base origin/main
@@ -596,6 +713,9 @@ En `SessionStart`, en un proyecto con un `rulebookguard.config.yaml` válido (bu
 | `rules_list`     | `context`?, `status`?                                  | lo que imprime `rulebookguard list --json` con esas opciones          |
 | `rules_search`   | `text`, `context`?                                     | lo que imprime `rulebookguard search <text> --json`                   |
 | `rules_affected` | `paths`?, `searches`?: listas de archivos y textos     | lo que imprime `rulebookguard affected --json` con esas opciones      |
+| `flows_list`     | `epic`?, `actor`?, `status`?, `report`?                | lo que imprime `rulebookguard flows --json` con esas opciones         |
+| `flows_show`     | `id`: un id de flujo                                   | lo que imprime `rulebookguard flow show <id> --json`                  |
+| `flows_status`   | `id`, `report`?: un reporte JSON de Playwright         | lo que imprime `rulebookguard flow status <id> --json`                |
 | `lint`           | `base`?: una ref de git                                | lo que imprime `rulebookguard lint --json`, con `--base` si se indica |
 
 Las `instructions` del servidor llevan el mismo protocolo de impacto que el hook `SessionStart`, para clientes sin hooks; aplican cuando el workspace tiene un `rulebookguard.config.yaml`.
@@ -613,10 +733,10 @@ Cada herramienta acepta además `project`?. Un comando que falla responde con un
 >
 > Sin él salen con 1 y el mensaje `The site commands need the @rulebookguard/site package. Install it next to rulebookguard: npm install --save-dev @rulebookguard/site`. Para una ejecución puntual: `npx -p rulebookguard@0.19.0 -p @rulebookguard/site@0.19.0 rulebookguard site:run`.
 
-| Comando                                                  | Qué hace                                                                                                                               |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `site:generate [--out <dir>] [--base <path>]` (o `site`) | genera un sitio de solo lectura con [Astro Starlight](https://starlight.astro.build) en `--out` (por defecto `site`) e imprime la ruta |
-| `site:run [--out <dir>] [--base <path>] [--port <n>]`    | genera y luego sirve `--out` en `127.0.0.1` (puerto 4321, o `--port`) hasta Ctrl+C                                                     |
+| Comando                                                                    | Qué hace                                                                                                                               |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `site:generate [--out <dir>] [--base <path>] [--report <file>]` (o `site`) | genera un sitio de solo lectura con [Astro Starlight](https://starlight.astro.build) en `--out` (por defecto `site`) e imprime la ruta |
+| `site:run [--out <dir>] [--base <path>] [--port <n>] [--report <file>]`    | genera y luego sirve `--out` en `127.0.0.1` (puerto 4321, o `--port`) hasta Ctrl+C                                                     |
 
 ```sh
 $ rulebookguard site:generate --out public/rules --base /rules
@@ -629,6 +749,7 @@ Serving site at http://127.0.0.1:4321/ (Ctrl+C to stop)
 
 - Ábrelo desde el disco o publícalo tal cual (por ejemplo, en GitHub Pages). Usa `--base` cuando se sirve desde una subruta.
 - `site:run`: las rutas desconocidas reciben la página 404; un puerto ocupado sale con 1 antes de generar.
+- `--report`: un reporte JSON de Playwright cuyos resultados muestran las páginas de flujos, como `flow status --report`.
 
 > [!WARNING]
 > `site` reemplaza `--out` solo cuando está vacío o lo escribió un `site` anterior. Cualquier otro directorio con contenido sale con 1 y queda intacto. Agrega el directorio de salida a `.gitignore`, salvo que quieras commitearlo.
@@ -640,6 +761,9 @@ Serving site at http://127.0.0.1:4321/ (Ctrl+C to stop)
 - **Una página por contexto** con su descripción; un diagrama de sus entidades, las entidades de otros contextos que tocan sus relaciones (en gris) y cada relación desde o hacia ellas, con una tabla de entidades; y sus reglas en secciones por `group`, o por su primera entidad. Lo que tiene `origin: extracted` se dibuja punteado, como todavía no validado. Una página con diagrama no tiene tabla de contenidos, así el diagrama usa todo el ancho; en una ventana angosta se achica para entrar, sin scroll.
 - **Todas las reglas:** una tabla filtrable por texto, contexto y estado.
 - **Una página por regla:** resumen, estado, entidades, archivo de regla, cadena de `supersedes` en ambos sentidos, origen (una regla `extracted` que sigue `proposed` se marca como todavía no validada por el negocio), evidencia con `file:line-endLine`, texto, anchors y archivos que coinciden, tests que la marcan e historial de git del archivo de regla.
+- **Todos los flujos** (cuando hay [flujos](#flujos)): una tabla filtrable por texto, épica, actor y estado.
+- **Una página por flujo:** estado, épica, actores, regiones de test y reporte; el recorrido como diagrama, cada paso coloreado según su estado y enlazado a su detalle; las precondiciones; y cada paso con su pantalla, acción, lo que ve el usuario (con los marcadores resaltados), reglas, historias, pasos siguientes y sus marcas `@step` con el resultado del test.
+- Las páginas de regla listan los flujos y pasos que citan la regla.
 - **Salud:** los hallazgos de `lint` al momento de generar.
 - Búsqueda de texto completo (Pagefind).
 
@@ -664,6 +788,8 @@ language: es
 | `rulesDir`      | no          | `docs/rules` | dónde viven los contextos                                                                             |
 | `contextBudget` | no          | `30`         | `lint` advierte cuando un contexto tiene más reglas                                                   |
 | `language`      | no          | `en`         | `en` o `es`: idioma del texto que genera rulebookguard (0.1.1+; las versiones anteriores lo rechazan) |
+| `flowsDir`      | no          | `docs/flows` | dónde viven los [flujos](#flujos) (0.20+)                                                             |
+| `flowPrefixes`  | no          | —            | los prefijos de id de flujo permitidos, cada uno con una descripción: `{ AGE: Agendamiento }` (0.20+) |
 
 Los campos desconocidos se rechazan. Los JSON Schemas se distribuyen en `rulebookguard/schemas/v1/`.
 
@@ -730,6 +856,8 @@ El plugin de [`rulebookguard/`](rulebookguard) incluye:
 | Skill `rulebookguard:rule-writing`   | la guía de redacción compartida: un comportamiento verificable, un resumen de negocio en una línea, Gherkin, `origin` y `evidence` para reglas extraídas, `## Decisions`                                                                                                                         |
 | Skill `rulebookguard:rule-implement` | [implementa las reglas que el código todavía no cumple](#implementar-las-reglas-pendientes): decisiones pendientes y reglas propuestas sin tests, una a la vez, tests → código → `lint`                                                                                                          |
 | Skill `rulebookguard:rule-review`    | [revisa con el usuario las reglas propuestas](#revisar-las-reglas-antes-de-activarlas) antes de activarlas: una pregunta a la vez, las confirmaciones en un paquete, cada respuesta textual en `## Decisions`                                                                                    |
+| Skill `rulebookguard:flow-map`       | mapea una funcionalidad como [flujo](#flujos): los pasos a partir de la épica, sus historias y las reglas, y cómo marcar el test E2E con `@flow` y `@step`, con lo que enseñó el piloto (un login por actor, selectores por rol, pasos idempotentes, fechas relativas, un escenario de seed)     |
+| Skill `rulebookguard:flow-review`    | revisa si un flujo está cerrado: su estado con o sin reporte, cada paso pendiente en palabras del negocio, y el escenario de seed y las prácticas del test                                                                                                                                       |
 | Agente `rulebookguard:rule-miner`    | extrae como reglas `proposed` las reglas que el código existente ya aplica, un contexto a la vez. Pídelo así: "use rule-miner on the clients context"                                                                                                                                            |
 | Agente `rulebookguard:rule-author`   | planifica los cambios de reglas que necesita una funcionalidad, se detiene para que se apruebe y luego los escribe. Pídelo así: "use rule-author for this feature: …"                                                                                                                            |
 
@@ -748,11 +876,11 @@ El plugin ejecuta el `node_modules/rulebookguard` propio del proyecto (en el dir
 
 Mantén `rulebookguard.config.yaml` en la raíz del workspace de Kiro: Kiro lee `.kiro/` desde ahí, y los patrones de steering son relativos a la raíz del rulebook.
 
-| Pieza                                      | Qué le da a Kiro                                                                       | Cómo obtenerla                     |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------- |
-| [Archivos de steering](#export)            | las reglas activas de los archivos con los que trabaja                                 | `rulebookguard export kiro`        |
-| Power en [`rulebookguard/`](rulebookguard) | las skills `rules`, `rule-writing`, `rule-review` y `rule-implement` y el servidor MCP | importarlo desde GitHub            |
-| [Custom agents](#export)                   | `rule-author` y `rule-miner`                                                           | `rulebookguard export kiro-agents` |
+| Pieza                                      | Qué le da a Kiro                                                                                                  | Cómo obtenerla                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| [Archivos de steering](#export)            | las reglas activas de los archivos con los que trabaja                                                            | `rulebookguard export kiro`        |
+| Power en [`rulebookguard/`](rulebookguard) | las skills `rules`, `rule-writing`, `rule-review`, `rule-implement`, `flow-map` y `flow-review` y el servidor MCP | importarlo desde GitHub            |
+| [Custom agents](#export)                   | `rule-author` y `rule-miner`                                                                                      | `rulebookguard export kiro-agents` |
 
 Para instalar el power: panel Powers → **Add Custom Power** → **Import power from GitHub**, con `https://github.com/JuanCJR/rulebookguard/tree/v0.19.0/rulebookguard`. Kiro le pone al power el nombre del último segmento de esa URL, `rulebookguard`; también sirve **Import power from a folder** con un clon de la carpeta `rulebookguard`. Su servidor MCP ejecuta `npx --yes rulebookguard@0.19.0 mcp` (necesita Node.js y red la primera vez). Kiro lo inicia en la carpeta del propio power y no le ofrece los roots del workspace, así que cada herramienta acepta un argumento `project` con la carpeta del workspace, que la skill `rules` le indica pasar al agente, y `rules_for` encuentra por sí sola el rulebook de una ruta de archivo absoluta. Si las herramientas siguen respondiendo `No rulebookguard.config.yaml in ...`, agrega la misma entrada, sin `--project`, al `.kiro/settings/mcp.json` del workspace: Kiro inicia los servidores del workspace en la primera carpeta del workspace. No hay hook para Kiro: los archivos de steering ya entregan las reglas.
 
@@ -808,6 +936,7 @@ Luego di "review the questions of the clients rules with me": el agente las hace
 
 | Versión | Qué hacer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.20    | Nada obligatorio. Nuevo: [flujos](#flujos) en `docs/flows`, los comandos `flows`, `flow show` y `flow status`, las herramientas MCP `flows_list`, `flows_show` y `flows_status`, páginas de flujos en el sitio (`--report`), flujos en `impact`, y las skills `flow-map` y `flow-review`: actualiza el plugin de Claude Code y el power de Kiro para tenerlas. Lleva a 0.20 todo rulebookguard que ejecutes (CLI, MCP, CI) antes de commitear `flowsDir` o `flowPrefixes`: las versiones anteriores rechazan esas claves. Un rulebook sin flujos pasa lint como antes.                                                                                                                 |
 | 0.19    | Actualiza el plugin de Claude Code (en cada scope donde esté instalado: `claude plugin update rulebookguard@rulebookguard --scope <user\|project>`) y el power de Kiro. Nuevo: la skill `rule-implement` [implementa las reglas pendientes](#implementar-las-reglas-pendientes). Una decisión ahora se cierra con otra posterior que la nombra (`implements D1`).                                                                                                                                                                                                                                                                                                                      |
 | 0.18    | Revisa los scripts de CI que leen el código de salida de `lint`: ahora sale con 2, no con 1, cuando no puede ejecutarse (una configuración inválida, una referencia de `--base` desconocida, `--base` fuera de un work tree de git). Los hallazgos siguen saliendo con 1. Nuevos avisos: `deprecated-rule-reference` y `misplaced-marker` (un marcador `@rule` o `@implements` en un comentario después de código se ignora). Las reglas deprecadas ya no necesitan anchors ni cuentan para el presupuesto de anchors. `lint --base` ignora el cambio de una regla que solo toca su `## Decisions`, su `## Questions for the business`, su evidencia o su estado de proposed a active. |
 | 0.17    | Actualiza el plugin de Claude Code y el power de Kiro, y vuelve a ejecutar `rulebookguard export kiro-agents`. Nuevo: la skill `rule-review` [revisa con el usuario las reglas propuestas](#revisar-las-reglas-antes-de-activarlas) y guarda cada respuesta en `## Decisions`. Se inicia con `/rulebookguard:rule-review <contexto>`. El protocolo de impacto pide ahora esta revisión antes de cualquier activación. `lint` agrega el aviso `open-questions` para reglas activas que todavía listan preguntas para el negocio; nunca hace fallar la ejecución.                                                                                                                        |
