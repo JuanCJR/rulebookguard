@@ -8,7 +8,13 @@
     "rulesDir": { "type": "string", "minLength": 1, "default": "docs/rules" },
     "testGlobs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "contextBudget": { "type": "integer", "minimum": 1, "default": 30 },
-    "language": { "enum": ["en", "es"] }
+    "language": { "enum": ["en", "es"] },
+    "flowsDir": { "type": "string", "minLength": 1 },
+    "flowPrefixes": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9]*$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$" }
+    }
   },
   "required": ["schema", "testGlobs"],
   "additionalProperties": false

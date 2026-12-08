@@ -53,6 +53,9 @@ describe('mcp server', () => {
       'rules_list',
       'rules_search',
       'rules_affected',
+      'flows_list',
+      'flows_show',
+      'flows_status',
       'lint',
     ]);
     expect(tools.map((tool) => Object.keys(tool.inputSchema.properties ?? {}))).toEqual([
@@ -62,6 +65,9 @@ describe('mcp server', () => {
       ['context', 'status', 'project'],
       ['text', 'context', 'project'],
       ['paths', 'searches', 'project'],
+      ['epic', 'actor', 'status', 'report', 'project'],
+      ['id', 'project'],
+      ['id', 'report', 'project'],
       ['base', 'project'],
     ]);
   });

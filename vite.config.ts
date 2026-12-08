@@ -12,7 +12,7 @@ export default defineConfig({
     platform: 'node',
   },
   lint: {
-    ignorePatterns: ['dist/**'],
+    ignorePatterns: ['dist/**', 'test/fixtures/**'],
     options: {
       typeAware: true,
       typeCheck: true,

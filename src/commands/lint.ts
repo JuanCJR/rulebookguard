@@ -1,3 +1,6 @@
+import { scanFlowMarkers } from '../catalog/flows.ts';
+import { flowMessages } from '../flow-messages.ts';
+import { flowChanged, flowFindings } from './lint-flows.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createGlobMatcher, listRepoFiles, type GitFallbackListener } from '../catalog/files.ts';
@@ -116,6 +119,9 @@ async function lintRulebook(io: CliIo, options: LintOptions): Promise<number> {
     const behavior = await behaviorChanges(catalog, options.base, changed);
     const lines = await testLineChanges(catalog, scan, options.base, behavior, text);
     findings.push(...pendingImplementation(catalog, scan, options.base, behavior.files, lines));
+    findings.push(
+      ...(await flowChanged(catalog, await scanFlowMarkers(catalog, scan), options.base, changed)),
+    );
   }
   return report(io, findings, options.json, text);
 }
@@ -243,9 +249,18 @@ export async function lintCatalog(
     scan ?? (await scanTestRegions(catalog.root, catalog.config.testGlobs, onGitFallback));
   const { tags: tagIndex, problems } = testScan;
   const text = messages(catalog.config.language);
-  const findings: LintFinding[] = catalog.issues.map((issue) =>
-    issueFinding(issue.code, issue, text),
-  );
+  const flowFiles = new Set(catalog.flows.map((flow) => flow.file));
+  const flowText = flowMessages(catalog.config.language);
+  const findings: LintFinding[] = catalog.issues.map((issue) => {
+    const finding = issueFinding(issue.code, issue, text);
+    if (flowFiles.has(issue.file) && issue.code === 'id-prefix-mismatch') {
+      return { ...finding, hint: flowText.flowPrefixMismatchHint };
+    }
+    if (flowFiles.has(issue.file) && issue.code === 'duplicate-id') {
+      return { ...finding, hint: flowText.duplicateFlowIdHint };
+    }
+    return finding;
+  });
   for (const { code, id, file, line } of problems) {
     findings.push(
       code === 'unclosed-rule-tag'
@@ -326,6 +341,7 @@ export async function lintCatalog(
   findings.push(
     ...misplacedMarkers([...(testScan.misplaced ?? []), ...implemented.misplaced], text),
   );
+  findings.push(...(await flowFindings(catalog, testScan, successors)).findings);
   findings.push(...ruleRelations(catalog, invalid, successors, text));
   // @implements R-LIN-009
   const budget = catalog.config.contextBudget;

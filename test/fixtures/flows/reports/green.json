@@ -1,0 +1,131 @@
+{
+  "config": {
+    "rootDir": "/ci/workspace/app",
+    "version": "1.57.0"
+  },
+  "suites": [
+    {
+      "title": "tests/flows/tickets.e2e.ts",
+      "file": "tests/flows/tickets.e2e.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "F-TKT-001 Atender un caso a distancia con un ticket",
+          "file": "tests/flows/tickets.e2e.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "crear, tomar, comentar y derivar a orden",
+              "ok": true,
+              "tags": [],
+              "id": "tests/flows/tickets.e2e.ts-5",
+              "file": "tests/flows/tickets.e2e.ts",
+              "line": 5,
+              "column": 3,
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "expected"
+                }
+              ]
+            },
+            {
+              "title": "resolver a distancia",
+              "ok": true,
+              "tags": [],
+              "id": "tests/flows/tickets.e2e.ts-26",
+              "file": "tests/flows/tickets.e2e.ts",
+              "line": 26,
+              "column": 3,
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "expected"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "e2e/agendamiento.e2e.ts",
+      "file": "e2e/agendamiento.e2e.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "F-AGE-001 Agendar una orden con el cliente antes de despacharla",
+          "file": "e2e/agendamiento.e2e.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "agendar después de un intento fallido",
+              "ok": true,
+              "tags": [],
+              "id": "e2e/agendamiento.e2e.ts-5",
+              "file": "e2e/agendamiento.e2e.ts",
+              "line": 5,
+              "column": 3,
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "expected"
+                }
+              ]
+            },
+            {
+              "title": "omitir el agendamiento con una nota",
+              "ok": true,
+              "tags": [],
+              "id": "e2e/agendamiento.e2e.ts-16",
+              "file": "e2e/agendamiento.e2e.ts",
+              "line": 16,
+              "column": 3,
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "expected"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T03:00:00.000Z",
+    "duration": 61234.5,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

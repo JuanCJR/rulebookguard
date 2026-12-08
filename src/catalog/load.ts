@@ -3,14 +3,19 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { CONFIG_FILE_NAME, loadConfig } from '../format/config.ts';
 import { CONTEXT_FILE_NAME, loadContext } from '../format/context.ts';
 import { FormatError, type FormatIssue } from '../format/errors.ts';
+import { flowPrefix, isFlowId, loadFlow } from '../format/flow.ts';
+import { splitFrontmatter } from '../format/frontmatter.ts';
+import { readSource } from '../format/read.ts';
 import { isRuleId, loadRule } from '../format/rule.ts';
 import type {
   ContextDoc,
+  FlowDoc,
   ParseOptions,
   RuleDoc,
   RuleLanguage,
   RulebookConfig,
 } from '../format/types.ts';
+import { flowMessages } from '../flow-messages.ts';
 import { messages } from '../messages.ts';
 import { toRepoPath } from './files.ts';
 
@@ -34,7 +39,13 @@ export interface Catalog {
   rules: RuleDoc[];
   invalidRuleIds: string[];
   issues: CatalogIssue[];
+  /** The flows of `flowsDir`; empty when it does not exist. */
+  flows: FlowDoc[];
+  /** Ids of flow files that fail the schema, so their markers are not reported as unknown. */
+  invalidFlowIds: string[];
 }
+
+export const DEFAULT_FLOWS_DIR = 'docs/flows';
 
 export async function findRulebookRoot(start: string): Promise<string | undefined> {
   let directory = resolve(start);
@@ -59,7 +70,16 @@ export async function loadCatalog(root: string): Promise<Catalog> {
     rules: [],
     invalidRuleIds: [],
     issues: [],
+    flows: [],
+    invalidFlowIds: [],
   };
+  await loadRules(catalog);
+  await loadFlows(catalog);
+  return catalog;
+}
+
+async function loadRules(catalog: Catalog): Promise<void> {
+  const { config, root } = catalog;
   const rulesDir = toRepoPath(config.rulesDir).replace(/\/+$/, '');
   const directories = await listEntries(join(root, rulesDir));
   if (directories === undefined) {
@@ -68,13 +88,68 @@ export async function loadCatalog(root: string): Promise<Catalog> {
       file: rulesDir,
       message: messages(config.language).missingRulesDir,
     });
-    return catalog;
+    return;
   }
   for (const entry of directories.filter((item) => item.isDirectory())) {
     await loadContextDirectory(catalog, `${rulesDir}/${entry.name}`, entry.name);
   }
   catalog.issues.push(...findDuplicateIds(catalog.rules, config.language));
-  return catalog;
+}
+
+// Flow files may have any name; README.md and files starting with "_" are not flows.
+async function loadFlows(catalog: Catalog): Promise<void> {
+  const { config } = catalog;
+  const flowsDir = toRepoPath(config.flowsDir ?? DEFAULT_FLOWS_DIR).replace(/\/+$/, '');
+  const prefixes = Object.keys(config.flowPrefixes ?? {});
+  const text = flowMessages(config.language);
+  for (const file of await listMarkdown(catalog.root, flowsDir)) {
+    const flow = await load(catalog, file, loadFlow);
+    if (flow === undefined) {
+      const id = await rawId(join(catalog.root, file));
+      if (id !== undefined && isFlowId(id)) {
+        catalog.invalidFlowIds.push(id);
+      }
+      continue;
+    }
+    catalog.flows.push(flow);
+    if (!prefixes.includes(flowPrefix(flow.id))) {
+      catalog.issues.push({
+        code: 'id-prefix-mismatch',
+        file: flow.file,
+        field: 'id',
+        message: text.flowPrefixMismatch(prefixes),
+      });
+    }
+  }
+  catalog.issues.push(...findDuplicateIds(catalog.flows, config.language));
+}
+
+async function listMarkdown(root: string, dir: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of (await listEntries(join(root, dir))) ?? []) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      files.push(...(await listMarkdown(root, path)));
+    } else if (
+      entry.isFile() &&
+      entry.name.endsWith('.md') &&
+      entry.name.toLowerCase() !== 'readme.md' &&
+      !entry.name.startsWith('_')
+    ) {
+      files.push(path);
+    }
+  }
+  return files;
+}
+
+async function rawId(path: string): Promise<string | undefined> {
+  try {
+    const { data } = splitFrontmatter(await readSource(path), path);
+    const id = (data as { id?: unknown } | null)?.id;
+    return typeof id === 'string' ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function loadContextDirectory(catalog: Catalog, dir: string, name: string): Promise<void> {
@@ -166,7 +241,10 @@ function checkRule(
   checkContextName(catalog, rule, directory);
 }
 
-function findDuplicateIds(rules: RuleDoc[], language: RuleLanguage | undefined): CatalogIssue[] {
+function findDuplicateIds(
+  rules: { id: string; file: string }[],
+  language: RuleLanguage | undefined,
+): CatalogIssue[] {
   const firstFile = new Map<string, string>();
   const issues: CatalogIssue[] = [];
   for (const rule of rules) {

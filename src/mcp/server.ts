@@ -157,6 +157,74 @@ export function createRulesServer(
   );
   // @endimplements R-AGT-007
 
+  const report = z
+    .string()
+    .optional()
+    .describe(
+      'A Playwright JSON report (--reporter=json), absolute or relative to the project directory; with it, a step is ready only when the test that holds it passed',
+    );
+
+  server.registerTool(
+    'flows_list',
+    {
+      description:
+        'The end-to-end flows of the project (the definition of done of a feature): id, title, epic, actors, state (closed, failing-tests, pending-steps or proposed-rules) and how many steps are ready. Read one with flows_show or flows_status.',
+      inputSchema: z.object({
+        epic: z.string().optional().describe('Epic key, for example KAN-447'),
+        actor: z.string().optional().describe('An actor of the flow'),
+        status: z.enum(['closed', 'failing-tests', 'pending-steps', 'proposed-rules']).optional(),
+        report,
+        project,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ epic, actor, status, report: file, project }) =>
+      cli(directory({ project }), [
+        'flows',
+        ...(epic === undefined ? [] : ['--epic', epic]),
+        ...(actor === undefined ? [] : ['--actor', actor]),
+        ...(status === undefined ? [] : ['--status', status]),
+        ...(file === undefined ? [] : ['--report', file]),
+        '--json',
+      ]),
+  );
+
+  server.registerTool(
+    'flows_show',
+    {
+      description:
+        'One flow in full: preconditions, and each step with its actor, screen, what the actor does and sees, the rules it cites with their status, its stories, the next steps and where its @step markers are.',
+      inputSchema: z.object({
+        id: z.string().describe('Flow id, for example F-TKT-001'),
+        project,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ id, project }) => cli(directory({ project }), ['flow', 'show', id, '--json']),
+  );
+
+  server.registerTool(
+    'flows_status',
+    {
+      description:
+        'What is missing to close a flow: the state of each step (ready, untested, failed, skipped, not-run, invalid-rules or proposed-rules) and of each precondition. Without a report, a step is ready when it has a @step marker and all its rules are active.',
+      inputSchema: z.object({
+        id: z.string().describe('Flow id, for example F-TKT-001'),
+        report,
+        project,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    ({ id, report: file, project }) =>
+      cli(directory({ project }), [
+        'flow',
+        'status',
+        id,
+        ...(file === undefined ? [] : ['--report', file]),
+        '--json',
+      ]),
+  );
+
   server.registerTool(
     'lint',
     {

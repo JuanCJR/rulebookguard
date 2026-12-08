@@ -1,0 +1,8 @@
+schema: 1
+rulesDir: docs/rules
+testGlobs:
+  - 'tests/**/*.e2e.ts'
+  - 'tests/**/*.spec.ts'
+flowPrefixes:
+  TKT: Remote cases handled with a ticket
+  AGE: Scheduling an order with the client
