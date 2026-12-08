@@ -120,6 +120,40 @@ describe('mcp server', () => {
     }
   });
 
+  it('flows_list, flows_show and flows_status answer what their --json commands answer', async () => {
+    const flows = fixtureRoot('flows');
+    const client = await connect(flows);
+    const calls: [string, Record<string, string>, string[]][] = [
+      ['flows_list', {}, ['flows']],
+      [
+        'flows_list',
+        { report: 'reports/red.json', epic: 'KAN-453' },
+        ['flows', '--report', 'reports/red.json', '--epic', 'KAN-453'],
+      ],
+      ['flows_show', { id: 'F-TKT-001' }, ['flow', 'show', 'F-TKT-001']],
+      [
+        'flows_status',
+        { id: 'F-AGE-001', report: 'reports/red.json' },
+        ['flow', 'status', 'F-AGE-001', '--report', 'reports/red.json'],
+      ],
+    ];
+
+    for (const [name, args, cli] of calls) {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).toBeFalsy();
+      expect(text(result)).toBe((await runCli([...cli, '--json'], flows)).stdout);
+    }
+  });
+
+  it('reports an unknown flow as a tool error with the CLI message', async () => {
+    const client = await connect(fixtureRoot('flows'));
+
+    const result = await client.callTool({ name: 'flows_show', arguments: { id: 'F-XXX-001' } });
+
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Unknown flow id "F-XXX-001".');
+  });
+
   // @rule R-AGT-006
   it('sends the rule impact protocol as its instructions', async () => {
     const client = await connect(repo);

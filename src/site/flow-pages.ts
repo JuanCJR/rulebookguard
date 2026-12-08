@@ -75,7 +75,7 @@ const TEXT = {
     noReport: 'ninguno: estados sin resultado de tests',
     route: 'Recorrido',
     legend:
-      'Verde: listo. Rojo: su test falló. Naranja punteado: sin @step en un test. Morado: cita reglas proposed, desconocidas o deprecated. Gris: su test se saltó o no está en el reporte. Elija un paso para ver su detalle.',
+      'Verde: listo. Rojo: su test falló. Naranja punteado: sin @step en un test. Morado: cita reglas proposed, desconocidas o deprecated. Gris: su test se saltó o no está en el reporte. Elige un paso para ver su detalle.',
     preconditions: 'Precondiciones',
     description: 'Descripción',
     rules: 'Reglas',

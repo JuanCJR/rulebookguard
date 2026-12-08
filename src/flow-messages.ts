@@ -200,8 +200,8 @@ const ES: FlowMessages = {
       ? 'debe usar un prefijo declarado en flowPrefixes, que no declara ninguno'
       : `debe usar un prefijo declarado en flowPrefixes (${prefixes.join(', ')})`,
   flowPrefixMismatchHint:
-    'declare el prefijo en flowPrefixes de rulebookguard.config.yaml, o cambie el id',
-  duplicateFlowIdHint: 'dé otro id a uno de los flujos',
+    'declara el prefijo en flowPrefixes de rulebookguard.config.yaml, o cambia el id',
+  duplicateFlowIdHint: 'da otro id a uno de los flujos',
   unknownFlow: (id) =>
     `Id de flujo desconocido "${id}". Ejecute "rulebookguard flows" para listarlos.`,
   noFlows: 'No se encontraron flujos.',
@@ -267,49 +267,49 @@ const ES: FlowMessages = {
   unknownRuleInFlow: (flow, place, rule) =>
     `el flujo ${flow}, ${place}, cita la regla ${rule}, que no existe`,
   unknownRuleInFlowHint: (rule) =>
-    `corrija el id, o cree ${rule} con "rulebookguard new <contexto>"`,
+    `corrige el id, o crea ${rule} con "rulebookguard new <contexto>"`,
   deprecatedRuleInFlow: (flow, place, rule) =>
     `el flujo ${flow}, ${place}, cita la regla ${rule}, que está deprecated`,
   deprecatedRuleInFlowHint: (rule, successor) =>
     successor === undefined
-      ? `cite la regla que reemplaza a ${rule}, o quítela`
-      : `cite ${successor}, que reemplaza a ${rule}`,
+      ? `cita la regla que reemplaza a ${rule}, o quítala`
+      : `cita ${successor}, que reemplaza a ${rule}`,
   untestedStep: (flow, step) =>
     `el paso ${step} del flujo ${flow} no tiene "@step ${step}" en sus tests`,
   untestedStepHint: (flow, step) =>
-    `agregue un comentario "@step ${step}" antes del código del paso, dentro de la región "@flow ${flow}"`,
+    `agrega un comentario "@step ${step}" antes del código del paso, dentro de la región "@flow ${flow}"`,
   untestedFlow: (flow) => `el flujo ${flow} todavía no tiene test`,
   untestedFlowHint: (flow) =>
-    `envuelva el test que recorre el flujo en "@flow ${flow}" … "@endflow ${flow}", con un "@step" por paso`,
+    `envuelve el test que recorre el flujo en "@flow ${flow}" … "@endflow ${flow}", con un "@step" por paso`,
   badNext: (flow, step, next) =>
     `el paso ${step} del flujo ${flow} sigue a ${next}, que no es un paso del flujo`,
-  badNextHint: 'corrija el id del paso en next, o agregue el paso',
+  badNextHint: 'corrige el id del paso en next, o agrega el paso',
   duplicateStepId: (flow, id) => `el flujo ${flow} define ${id} más de una vez`,
-  duplicateStepIdHint: 'dé a cada paso y precondición su propio id',
+  duplicateStepIdHint: 'da a cada paso y precondición su propio id',
   unknownActor: (flow, step, actor) =>
     `el paso ${step} del flujo ${flow} lo hace "${actor}", que no está en actors`,
-  unknownActorHint: 'agregue el actor a actors, o corrija el nombre',
+  unknownActorHint: 'agrega el actor a actors, o corrige el nombre',
   badE2eMissing: (flow, path) => `e2e del flujo ${flow} nombra ${path}, que no existe`,
-  badE2eMissingHint: 'corrija la ruta, o quítela de e2e',
+  badE2eMissingHint: 'corrige la ruta, o quítala de e2e',
   badE2eOutside: (flow, file) =>
     `una región "@flow ${flow}" está en ${file}, que no está en su e2e`,
-  badE2eOutsideHint: (flow) => `agregue el archivo al e2e de ${flow}, o mueva la región`,
+  badE2eOutsideHint: (flow) => `agrega el archivo al e2e de ${flow}, o mueve la región`,
   unknownFlowTag: (id) => `un test marca el flujo ${id}, que no existe`,
-  unknownFlowTagHint: 'corrija el id de la marca, o cree el flujo al que se refiere',
+  unknownFlowTagHint: 'corrige el id de la marca, o crea el flujo al que se refiere',
   unclosedFlowTag: (id) => `"@flow ${id}" no tiene su "@endflow ${id}"`,
   unclosedFlowTagHint: (id) =>
-    `agregue "@endflow ${id}" después del último test del flujo, o cierre antes las regiones internas`,
+    `agrega "@endflow ${id}" después del último test del flujo, o cierra antes las regiones internas`,
   unmatchedEndflowTag: (id) => `"@endflow ${id}" no tiene un "@flow ${id}" abierto`,
   unmatchedEndflowTagHint: (id) =>
-    `agregue "@flow ${id}" antes de los tests, o quite el @endflow suelto`,
+    `agrega "@flow ${id}" antes de los tests, o quita el @endflow suelto`,
   unknownStepTag: (flow, step) => `"@step ${step}" no es un paso del flujo ${flow}`,
-  unknownStepTagHint: (flow) => `corrija el id del paso, o agregue el paso a ${flow}`,
+  unknownStepTagHint: (flow) => `corrige el id del paso, o agrega el paso a ${flow}`,
   stepOutsideFlow: (step) => `"@step ${step}" está fuera de toda región "@flow"`,
-  stepOutsideFlowHint: 'mueva la marca dentro de la región "@flow" … "@endflow" de su flujo',
+  stepOutsideFlowHint: 'mueve la marca dentro de la región "@flow" … "@endflow" de su flujo',
   flowChanged: (flow, base) =>
     `el flujo ${flow} cambió desde ${base} pero ninguna de sus regiones "@flow" cambió`,
   flowChangedHint: (flow) =>
-    `actualice el test dentro de la región "@flow ${flow}" … "@endflow ${flow}" para que recorra los pasos que cambiaron`,
+    `actualiza el test dentro de la región "@flow ${flow}" … "@endflow ${flow}" para que recorra los pasos que cambiaron`,
 };
 
 const FLOW_MESSAGES: Record<RuleLanguage, FlowMessages> = { en: EN, es: ES };
