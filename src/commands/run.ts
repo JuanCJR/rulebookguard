@@ -1,24 +1,17 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { formatIssue, FormatError } from '../format/errors.ts';
 import type { RuleLanguage } from '../format/types.ts';
-import { CliError, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, openCatalog, type CliIo } from './io.ts';
-import { EXPORT_USAGE, exportCommand } from './export.ts';
-import { flowShowCommand, flowsCommand, flowStatusCommand } from './flows.ts';
-import { hookCommand } from './hook.ts';
-import { initCommand } from './init.ts';
-import { lintCommand } from './lint.ts';
-import { mcpCommand } from './mcp.ts';
-import { newCommand } from './new.ts';
 import {
-  contextsCommand,
-  forChangedCommand,
-  forCommand,
-  affectedCommand,
-  impactCommand,
-  listCommand,
-  searchCommand,
-  showCommand,
-} from './read.ts';
+  CliError,
+  EXIT_FAILURE,
+  EXIT_OK,
+  EXIT_USAGE,
+  EXPORT_USAGE,
+  openCatalog,
+  type CliIo,
+} from './io.ts';
+
+// Each command is imported only when it runs: a hook must not pay for the MCP server or the site.
 
 type ParseArgsOptionsConfig = NonNullable<ParseArgsConfig['options']>;
 
@@ -214,10 +207,12 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
   const { values, argument, second } = parse(spec, rest);
   const json = values.json === true;
   if (name === 'hook') {
+    const { hookCommand } = await import('./hook.ts');
     await hookCommand(io);
     return EXIT_OK;
   }
   if (name === 'mcp') {
+    const { mcpCommand } = await import('./mcp.ts');
     await mcpCommand(io, values.project as string | undefined);
     return EXIT_OK;
   }
@@ -233,6 +228,7 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
     return EXIT_OK;
   }
   if (name === 'init') {
+    const { initCommand } = await import('./init.ts');
     await initCommand(io, argument, {
       prefix: values.prefix as string | undefined,
       language: initLanguage(values.language as string | undefined, spec.usage),
@@ -241,6 +237,7 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
     return EXIT_OK;
   }
   if (name === 'lint') {
+    const { lintCommand } = await import('./lint.ts');
     return lintCommand(io, { base: values.base as string | undefined, json });
   }
   if (name === 'search' && argument.trim() === '') {
@@ -269,9 +266,13 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
     throw new CliError(`flow show takes no --report. Usage: ${spec.usage}`, EXIT_USAGE);
   }
   const catalog = await openCatalog(io);
+  const read = () => import('./read.ts');
+  const flows = () => import('./flows.ts');
   switch (name) {
     case 'flows':
-      await flowsCommand(catalog, io, {
+      await (
+        await flows()
+      ).flowsCommand(catalog, io, {
         epic: values.epic as string | undefined,
         actor: values.actor as string | undefined,
         status: values.status as string | undefined,
@@ -281,51 +282,57 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
       break;
     case 'flow':
       if (argument === 'show') {
-        await flowShowCommand(catalog, io, second, json);
+        await (await flows()).flowShowCommand(catalog, io, second, json);
       } else {
-        await flowStatusCommand(catalog, io, second, {
+        await (
+          await flows()
+        ).flowStatusCommand(catalog, io, second, {
           report: values.report as string | undefined,
           json,
         });
       }
       break;
     case 'contexts':
-      contextsCommand(catalog, io, json);
+      (await read()).contextsCommand(catalog, io, json);
       break;
     case 'list':
-      listCommand(catalog, io, {
+      (await read()).listCommand(catalog, io, {
         context: values.context as string | undefined,
         status: values.status as string | undefined,
         json,
       });
       break;
     case 'show':
-      await showCommand(catalog, io, argument, json);
+      await (await read()).showCommand(catalog, io, argument, json);
       break;
     case 'search':
-      searchCommand(catalog, io, argument, {
+      (await read()).searchCommand(catalog, io, argument, {
         context: values.context as string | undefined,
         json,
       });
       break;
     case 'for':
       if (values.changed === undefined) {
-        await forCommand(catalog, io, argument, json);
+        await (await read()).forCommand(catalog, io, argument, json);
       } else {
-        await forChangedCommand(catalog, io, values.changed as string, json);
+        await (await read()).forChangedCommand(catalog, io, values.changed as string, json);
       }
       break;
     case 'impact':
-      await impactCommand(catalog, io, argument, json);
+      await (await read()).impactCommand(catalog, io, argument, json);
       break;
     case 'affected':
-      affectedCommand(catalog, io, { paths, searches, json });
+      (await read()).affectedCommand(catalog, io, { paths, searches, json });
       break;
     case 'new':
-      await newCommand(catalog, io, argument, values.prefix as string | undefined);
+      await (
+        await import('./new.ts')
+      ).newCommand(catalog, io, argument, values.prefix as string | undefined);
       break;
     case 'export':
-      await exportCommand(catalog, io, argument, values.out as string | undefined);
+      await (
+        await import('./export.ts')
+      ).exportCommand(catalog, io, argument, values.out as string | undefined);
       break;
   }
   return EXIT_OK;

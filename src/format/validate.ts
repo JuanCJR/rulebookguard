@@ -13,7 +13,24 @@ import type {
   RulebookConfig,
 } from './types.ts';
 
-const ajv = new Ajv2020({ allErrors: true, useDefaults: true, allowUnionTypes: true });
+let ajv: Ajv2020 | undefined;
+const compiled = new Map<object, ValidateFunction>();
+
+// Each schema compiles on first use: a hook that reads only the config compiles one, not four.
+function lazy<T>(schema: object): ValidateFunction<T> {
+  const validator = ((data: unknown) => {
+    let compiledValidator = compiled.get(schema);
+    if (compiledValidator === undefined) {
+      ajv ??= new Ajv2020({ allErrors: true, useDefaults: true, allowUnionTypes: true });
+      compiledValidator = ajv.compile(schema);
+      compiled.set(schema, compiledValidator);
+    }
+    const valid = compiledValidator(data);
+    validator.errors = compiledValidator.errors ?? null;
+    return valid;
+  }) as ValidateFunction<T>;
+  return validator;
+}
 
 export const validators: {
   config: ValidateFunction<RulebookConfig>;
@@ -21,10 +38,10 @@ export const validators: {
   rule: ValidateFunction<RuleFrontmatter>;
   flow: ValidateFunction<FlowFrontmatter>;
 } = {
-  config: ajv.compile<RulebookConfig>(configSchema),
-  context: ajv.compile<ContextFrontmatter>(contextSchema),
-  rule: ajv.compile<RuleFrontmatter>(ruleSchema),
-  flow: ajv.compile<FlowFrontmatter>(flowSchema),
+  config: lazy<RulebookConfig>(configSchema),
+  context: lazy<ContextFrontmatter>(contextSchema),
+  rule: lazy<RuleFrontmatter>(ruleSchema),
+  flow: lazy<FlowFrontmatter>(flowSchema),
 };
 
 export function validate<T>(

@@ -297,6 +297,37 @@ describe('hook', () => {
   });
   // @endrule R-AGT-005
 
+  // @rule R-AGT-008
+  it('hands over the protocol on a SessionStart without reading the rules', async () => {
+    const repo = await scratchRepo();
+    // A rules directory that cannot be listed would fail a catalog load.
+    await writeFile(
+      join(repo, 'rulebookguard.config.yaml'),
+      "schema: 1\nrulesDir: rulebookguard.config.yaml\ntestGlobs: ['tests/**']\n",
+    );
+
+    const result = await hook(sessionStart(repo), repo);
+
+    expect(result.status).toBe(0);
+    expect(context(result.stdout, 'SessionStart')).toContain('rule impact analysis');
+  });
+
+  it('answers the rules of a file without reading the flows', async () => {
+    const repo = await scratchRepo();
+    const config = join(repo, 'rulebookguard.config.yaml');
+    // A flows directory that cannot be listed would fail a catalog load.
+    await writeFile(
+      config,
+      `${await readFile(config, 'utf8')}flowsDir: rulebookguard.config.yaml\n`,
+    );
+
+    const result = await hook(event(join(repo, 'src/clients/create.go')), repo);
+
+    expect(result.status).toBe(0);
+    expect(context(result.stdout)).toContain('## R-CLI-001 (clients)');
+  });
+  // @endrule R-AGT-008
+
   it('is listed in the usage', async () => {
     let usage = '';
     await run(['--help'], { cwd: '/', stdout: (t) => (usage += t), stderr: () => {} });

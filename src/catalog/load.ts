@@ -1,12 +1,12 @@
 import { access, readdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { CONFIG_FILE_NAME, loadConfig } from '../format/config.ts';
-import { CONTEXT_FILE_NAME, loadContext } from '../format/context.ts';
+import { CONTEXT_FILE_NAME, parseContext } from '../format/context.ts';
 import { FormatError, type FormatIssue } from '../format/errors.ts';
-import { flowPrefix, isFlowId, loadFlow } from '../format/flow.ts';
+import { flowPrefix, isFlowId, parseFlow } from '../format/flow.ts';
 import { splitFrontmatter } from '../format/frontmatter.ts';
 import { readSource } from '../format/read.ts';
-import { isRuleId, loadRule } from '../format/rule.ts';
+import { isRuleId, parseRule } from '../format/rule.ts';
 import type {
   ContextDoc,
   FlowDoc,
@@ -47,6 +47,14 @@ export interface Catalog {
 
 export const DEFAULT_FLOWS_DIR = 'docs/flows';
 
+export interface LoadCatalogOptions {
+  /** Load the flows of `flowsDir` too (default: true). */
+  flows?: boolean;
+}
+
+/** How many rulebook files are read at once. */
+export const READ_CONCURRENCY = 16;
+
 export async function findRulebookRoot(start: string): Promise<string | undefined> {
   let directory = resolve(start);
   for (;;) {
@@ -61,7 +69,10 @@ export async function findRulebookRoot(start: string): Promise<string | undefine
   }
 }
 
-export async function loadCatalog(root: string): Promise<Catalog> {
+export async function loadCatalog(
+  root: string,
+  { flows = true }: LoadCatalogOptions = {},
+): Promise<Catalog> {
   const config = await loadConfig(join(root, CONFIG_FILE_NAME));
   const catalog: Catalog = {
     root,
@@ -74,7 +85,9 @@ export async function loadCatalog(root: string): Promise<Catalog> {
     invalidFlowIds: [],
   };
   await loadRules(catalog);
-  await loadFlows(catalog);
+  if (flows) {
+    await loadFlows(catalog);
+  }
   return catalog;
 }
 
@@ -90,8 +103,25 @@ async function loadRules(catalog: Catalog): Promise<void> {
     });
     return;
   }
-  for (const entry of directories.filter((item) => item.isDirectory())) {
-    await loadContextDirectory(catalog, `${rulesDir}/${entry.name}`, entry.name);
+  // Files are read in parallel but handled one by one in name order, so the order of rules and
+  // issues never depends on which read finishes first.
+  const contexts = await Promise.all(
+    directories
+      .filter((item) => item.isDirectory())
+      .map(async (entry) => {
+        const dir = `${rulesDir}/${entry.name}`;
+        const files = ((await listEntries(join(root, dir))) ?? [])
+          .filter((file) => file.isFile() && file.name.endsWith('.md'))
+          .map((file) => file.name);
+        return { dir, name: entry.name, files };
+      }),
+  );
+  const sources = readAll(
+    root,
+    contexts.flatMap(({ dir, files }) => files.map((file) => `${dir}/${file}`)),
+  );
+  for (const { dir, name, files } of contexts) {
+    await loadContextDirectory(catalog, sources, dir, name, files);
   }
   catalog.issues.push(...findDuplicateIds(catalog.rules, config.language));
 }
@@ -102,8 +132,10 @@ async function loadFlows(catalog: Catalog): Promise<void> {
   const flowsDir = toRepoPath(config.flowsDir ?? DEFAULT_FLOWS_DIR).replace(/\/+$/, '');
   const prefixes = Object.keys(config.flowPrefixes ?? {});
   const text = flowMessages(config.language);
-  for (const file of await listMarkdown(catalog.root, flowsDir)) {
-    const flow = await load(catalog, file, loadFlow);
+  const files = await listMarkdown(catalog.root, flowsDir);
+  const sources = readAll(catalog.root, files);
+  for (const file of files) {
+    const flow = await load(catalog, file, sources, parseFlow);
     if (flow === undefined) {
       const id = await rawId(join(catalog.root, file));
       if (id !== undefined && isFlowId(id)) {
@@ -152,13 +184,16 @@ async function rawId(path: string): Promise<string | undefined> {
   }
 }
 
-async function loadContextDirectory(catalog: Catalog, dir: string, name: string): Promise<void> {
-  const files = ((await listEntries(join(catalog.root, dir))) ?? [])
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-    .map((entry) => entry.name);
+async function loadContextDirectory(
+  catalog: Catalog,
+  sources: Sources,
+  dir: string,
+  name: string,
+  files: string[],
+): Promise<void> {
   let context: ContextDoc | undefined;
   if (files.includes(CONTEXT_FILE_NAME)) {
-    context = await load(catalog, `${dir}/${CONTEXT_FILE_NAME}`, loadContext);
+    context = await load(catalog, `${dir}/${CONTEXT_FILE_NAME}`, sources, parseContext);
     if (context !== undefined) {
       catalog.contexts.push(context);
       checkContextName(catalog, context, name);
@@ -171,7 +206,7 @@ async function loadContextDirectory(catalog: Catalog, dir: string, name: string)
     });
   }
   for (const file of files.filter((item) => item !== CONTEXT_FILE_NAME)) {
-    const rule = await load(catalog, `${dir}/${file}`, loadRule);
+    const rule = await load(catalog, `${dir}/${file}`, sources, parseRule);
     const baseName = file.slice(0, -'.md'.length);
     if (rule === undefined && isRuleId(baseName)) {
       catalog.invalidRuleIds.push(baseName);
@@ -183,16 +218,49 @@ async function loadContextDirectory(catalog: Catalog, dir: string, name: string)
   }
 }
 
+type Sources = Map<string, Promise<string>>;
+
+// Reads every file with at most READ_CONCURRENCY reads in flight; each promise settles with its file.
+function readAll(root: string, files: string[]): Sources {
+  const settle = new Map<
+    string,
+    { resolve: (text: string) => void; reject: (e: unknown) => void }
+  >();
+  const sources: Sources = new Map();
+  for (const file of files) {
+    const source = new Promise<string>((resolve, reject) => settle.set(file, { resolve, reject }));
+    // A failed read is reported where the file is handled; until then it must not count as unhandled.
+    source.catch(() => undefined);
+    sources.set(file, source);
+  }
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < files.length) {
+      const file = files[next] as string;
+      next += 1;
+      const { resolve, reject } = settle.get(file) as {
+        resolve: (text: string) => void;
+        reject: (e: unknown) => void;
+      };
+      await readSource(join(root, file)).then(resolve, reject);
+    }
+  };
+  for (let i = 0; i < Math.min(READ_CONCURRENCY, files.length); i += 1) {
+    void worker();
+  }
+  return sources;
+}
+
 async function load<T extends { file: string }>(
   catalog: Catalog,
   file: string,
-  loader: (path: string, options: ParseOptions) => Promise<T>,
+  sources: Sources,
+  parser: (source: string, path: string, options: ParseOptions) => T,
 ): Promise<T | undefined> {
   try {
-    return {
-      ...(await loader(join(catalog.root, file), { language: catalog.config.language })),
-      file,
-    };
+    const path = join(catalog.root, file);
+    const source = await (sources.get(file) ?? readSource(path));
+    return { ...parser(source, path, { language: catalog.config.language }), file };
   } catch (error) {
     if (!(error instanceof FormatError)) {
       throw error;

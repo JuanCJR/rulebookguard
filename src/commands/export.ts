@@ -5,9 +5,7 @@ import type { RuleDoc } from '../format/types.ts';
 import { messages, type Messages } from '../messages.ts';
 import { AGENT_FORMATS, exportAgentRules } from './export-agents.ts';
 import { exportKiroAgents, KIRO_AGENTS_FORMAT } from './export-kiro-agents.ts';
-import { CliError, EXIT_USAGE, shownPath, type CliIo, writeLines } from './io.ts';
-
-export const EXPORT_USAGE = 'rulebookguard export <format> [--out <dir>]';
+import { CliError, EXIT_USAGE, EXPORT_USAGE, shownPath, type CliIo, writeLines } from './io.ts';
 
 const GHERKIN_BLOCK = /^```gherkin[^\n]*\n([\s\S]*?)^```/gm;
 const LANGUAGE_LINE = /^\s*#\s*language:.*$/;
