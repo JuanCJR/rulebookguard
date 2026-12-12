@@ -68,6 +68,7 @@ export {
   type Catalog,
   type CatalogIssue,
   type CatalogIssueCode,
+  type LoadCatalogOptions,
 } from './catalog/load.ts';
 export {
   scanTestRegions,

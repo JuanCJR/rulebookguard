@@ -1,7 +1,8 @@
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { sessionProtocol } from '../agents/protocol.ts';
 import { rulesForPath } from '../catalog/anchors.ts';
 import { findRulebookRoot, loadCatalog } from '../catalog/load.ts';
+import { CONFIG_FILE_NAME, loadConfig } from '../format/config.ts';
 import type { RuleDoc, RuleLanguage } from '../format/types.ts';
 import type { CliIo } from './io.ts';
 import { evidenceIn, formatSpans, mergeSpans, regionsIn, type LineSpanJson } from './read.ts';
@@ -69,9 +70,9 @@ async function sessionContext(cwd: string): Promise<string | undefined> {
   if (root === undefined) {
     return undefined;
   }
-  // Loading the catalog rejects an invalid config, which then yields no output like any failure.
-  const catalog = await loadCatalog(root);
-  return sessionProtocol(catalog.config.language ?? 'en');
+  // Only the config is read, not the rules; an invalid one throws and yields no output like any failure.
+  const config = await loadConfig(join(root, CONFIG_FILE_NAME));
+  return sessionProtocol(config.language ?? 'en');
 }
 // @endimplements R-AGT-005
 
@@ -85,7 +86,8 @@ async function hookContext(event: ToolEvent, cwd: string): Promise<string | unde
   if (path === '' || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
     return undefined;
   }
-  const catalog = await loadCatalog(root);
+  // The hook needs the rules only: flows are not read.
+  const catalog = await loadCatalog(root, { flows: false });
   const repoPath = path.split(sep).join('/');
   const rules = rulesForPath(catalog.rules, repoPath).filter((rule) => rule.status === 'active');
   if (rules.length === 0) {

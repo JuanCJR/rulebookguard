@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './threadpool.ts';
 import { runCli } from './commands/run.ts';
 
 process.exitCode = await runCli(process.argv.slice(2), {
