@@ -2,7 +2,7 @@
 id: R-AGT-008
 context: agents
 entities: [Hook]
-status: proposed
+status: active
 anchors:
   - 'src/commands/hook.ts'
 summary: The hook reads only what its event needs, the config on SessionStart and the config and rule files on a tool event.

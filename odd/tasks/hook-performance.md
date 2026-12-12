@@ -5,7 +5,7 @@ Objective: `rulebookguard hook` blocked Claude Code for seconds on every Read an
 ## Specs
 
 - **S1 — Same output.** For the same event and files, the hook prints the same bytes: rule order, lines, the 10,000-character limit and the language. It never blocks: on any failure, no output and exit 0.
-- **S2 — SessionStart reads only the config.** The protocol depends on the language alone. An invalid config still prints nothing (R-AGT-005). Proposed rule R-AGT-008.
+- **S2 — SessionStart reads only the config.** The protocol depends on the language alone. An invalid config still prints nothing (R-AGT-005). Rule R-AGT-008 (active).
 - **S3 — Tool events read rules in parallel, never flows.** The order of `catalog.rules` and `catalog.issues` never depends on which read finishes first, since `lint` and the other commands share the loader.
 - **S4 — Fixed cost per process.** Commands are imported when they run, and each Ajv schema compiles on first use.
 
