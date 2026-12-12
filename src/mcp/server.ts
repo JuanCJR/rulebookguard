@@ -51,9 +51,11 @@ export function createRulesServer(
     'rules_for',
     {
       description:
-        'Active business rules anchored to a file (id, context, summary, rule file, and the lines of the file each rule names through @implements regions or evidence). Call it before changing a file; the rules are the source of truth for its behavior.',
+        'Active business rules anchored to a file (id, context, summary, rule file, and the lines of the file each rule names through @implements regions or evidence). Call it before changing a file; the rules are the source of truth for its behavior. Given a folder, it answers the active rules anchored to any file in it, each with those files, and an empty list means the area has no rules.',
       inputSchema: z.object({
-        path: z.string().describe('File path, absolute or relative to the project directory'),
+        path: z
+          .string()
+          .describe('File or folder path, absolute or relative to the project directory'),
         project,
       }),
       annotations: { readOnlyHint: true },
@@ -138,7 +140,9 @@ export function createRulesServer(
         paths: z
           .array(z.string())
           .optional()
-          .describe('Files the change touches, absolute or relative to the project directory'),
+          .describe(
+            'Files or folders the change touches, absolute or relative to the project directory',
+          ),
         searches: z
           .array(z.string())
           .optional()

@@ -13,10 +13,10 @@ Run the rule impact analysis below on every task that plans or changes behavior,
 
 Find the rules the task touches:
 
-- `rules_affected` with the files the task will change and its key words (one text per entry), in one call; or, step by step, the `contexts` tool (L0), then `rules_list` for the contexts involved (L1), then `rules_for` on each file and `rules_search` per key word. Read the relevant rules in full with `rules_show` (L2). From a shell: `rulebookguard affected --path <file> --search <words>`.
+- `rules_affected` with the files the task will change and its key words (one text per entry), in one call; or, step by step, the `contexts` tool (L0), then `rules_list` for the contexts involved (L1), then `rules_for` on each file and `rules_search` per key word. When you know the folder of the area before its files, pass the folder: `rules_for` and `rules_affected` answer the active rules anchored to any file in it, and an empty answer means the area has no rules. Read the relevant rules in full with `rules_show` (L2). From a shell: `rulebookguard affected --path <file> --search <words>`.
 - `rules_search` matches text, needs every word and knows no synonyms: search once per key word and per obvious synonym.
 - Pass `rules_for` an absolute file path. If a tool answers that there is no `rulebookguard.config.yaml`, call it again with `project` set to the absolute path of the workspace folder: some clients, such as Kiro, start the server outside the project.
-- Before editing a file, a hook or a steering file may add the active rules anchored to it. When a hook lists rule texts as omitted, read each rule with `rules_show`.
+- Before editing a file, a hook or a steering file may add the active rules anchored to it. Reading a file brings their full texts; an edit only names them again. When a hook lists rule texts as omitted, or an edit touches a rule whose text you have not read, read it with `rules_show`.
 
 Say explicitly when the area has no context or no rules. An empty answer is a finding, not a reason to skip the next steps.
 

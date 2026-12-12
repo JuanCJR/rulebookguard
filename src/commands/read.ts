@@ -1,7 +1,8 @@
+import { stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { rulesForPath } from '../catalog/anchors.ts';
 import { createEvidenceResolver, type EvidenceLink } from '../catalog/evidence.ts';
-import { expandGlobs, toRepoPath } from '../catalog/files.ts';
+import { createGlobMatcher, expandGlobs, listRepoFiles, toRepoPath } from '../catalog/files.ts';
 import { flowsUsingRule } from '../catalog/flows.ts';
 import type { Catalog } from '../catalog/load.ts';
 import {
@@ -112,6 +113,13 @@ export interface ImpactJson {
   tests: TagLocation[];
   /** The flows whose steps or preconditions cite the rule. */
   flows: { id: string; title: string; preconditions: string[]; steps: string[] }[];
+}
+
+/** `for` given a folder: the active rules anchored to any file in it, each with those files. */
+export interface ForFolderJson {
+  path: string;
+  folder: true;
+  rules: (RuleSummaryJson & { file: string; files: string[] })[];
 }
 
 export interface AffectedJson {
@@ -294,19 +302,25 @@ function matching(rules: RuleDoc[], query: string): RuleDoc[] {
 // @implements R-AGT-007
 // One call for the exploration step of the rule impact protocol: an empty section says "none"
 // instead of disappearing, so an agent cannot mistake it for nothing to check.
-export function affectedCommand(
+export async function affectedCommand(
   catalog: Catalog,
   io: CliIo,
   options: { paths: string[]; searches: string[]; json: boolean },
-): void {
+): Promise<void> {
   const text = messages(catalog.config.language);
-  const paths = options.paths.map((input) => {
-    const path = toRootPath(catalog, resolve(io.cwd, input), input);
-    const rules = rulesForPath(catalog.rules, path)
-      .filter((rule) => rule.status === 'active')
-      .map((rule) => ({ ...toSummary(rule), file: rule.file }));
-    return { path, rules };
-  });
+  const folders = folderReader(catalog, io);
+  const paths = [];
+  for (const input of options.paths) {
+    const absolute = resolve(io.cwd, input);
+    const path = toRootPath(catalog, absolute, input);
+    const folder = await folders(absolute, path);
+    const rules = (
+      folder === undefined
+        ? rulesForPath(catalog.rules, path).filter((rule) => rule.status === 'active')
+        : folder.map(({ rule }) => rule)
+    ).map((rule) => ({ ...toSummary(rule), file: rule.file }));
+    paths.push({ path, rules });
+  }
   const searches = options.searches.map((query) => ({
     text: query,
     rules: matching(catalog.rules, query).map(toSummary),
@@ -345,7 +359,13 @@ export async function forCommand(
   json: boolean,
 ): Promise<void> {
   const text = messages(catalog.config.language);
-  const path = toRootPath(catalog, resolve(io.cwd, input), input);
+  const absolute = resolve(io.cwd, input);
+  const path = toRootPath(catalog, absolute, input);
+  const folder = await folderReader(catalog, io)(absolute, path);
+  if (folder !== undefined) {
+    forFolder(io, path, folder, json, text);
+    return;
+  }
   const regions = await regionsIn(catalog.root, path);
   const evidence = await evidenceIn(catalog, path);
   const rules = rulesForPath(catalog.rules, path)
@@ -372,6 +392,59 @@ export async function forCommand(
     ),
   );
 }
+
+// @implements R-AGT-009
+interface FolderRule {
+  rule: RuleDoc;
+  files: string[];
+}
+
+// Reads a folder as every file of the repository inside it; a path that is not a folder gives undefined.
+function folderReader(
+  catalog: Catalog,
+  io: CliIo,
+): (absolute: string, path: string) => Promise<FolderRule[] | undefined> {
+  let listed: Promise<string[]> | undefined;
+  return async (absolute, path) => {
+    const info = await stat(absolute).catch(() => undefined);
+    if (info === undefined || !info.isDirectory()) {
+      return undefined;
+    }
+    listed ??= listRepoFiles(catalog.root, gitFallbackWarning(io, catalog.config.language));
+    const prefix = `${path}/`;
+    const files = (await listed).filter((file) => file.startsWith(prefix));
+    return sortById(catalog.rules.filter((rule) => rule.status === 'active')).flatMap((rule) => {
+      const ruleFiles = files.filter(createGlobMatcher(rule.anchors));
+      return ruleFiles.length === 0 ? [] : [{ rule, files: ruleFiles }];
+    });
+  };
+}
+
+function forFolder(
+  io: CliIo,
+  path: string,
+  folder: FolderRule[],
+  json: boolean,
+  text: ReturnType<typeof messages>,
+): void {
+  const rules = folder.map(({ rule, files }) => ({ ...toSummary(rule), file: rule.file, files }));
+  if (json) {
+    writeJson(io, { path, folder: true, rules } satisfies ForFolderJson);
+    return;
+  }
+  if (rules.length === 0) {
+    writeLines(io, [text.noActiveRulesUnder(path)]);
+    return;
+  }
+  writeLines(
+    io,
+    rules.flatMap((rule) => [
+      `${rule.id} (${rule.context}): ${rule.summary}`,
+      ...indent(rule.files, text.none),
+    ]),
+  );
+}
+// @endimplements R-AGT-009
 
 export async function forChangedCommand(
   catalog: Catalog,

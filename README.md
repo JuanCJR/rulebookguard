@@ -331,7 +331,7 @@ The report is a [Playwright JSON report](https://playwright.dev/docs/test-report
 | [`list`](#contexts-list-show-search)               | rule ids and summaries (L1)                                        |
 | [`show <id>`](#contexts-list-show-search)          | the full rule (L2)                                                 |
 | [`search <text>`](#contexts-list-show-search)      | rules holding every word of a text                                 |
-| [`for <path>`](#for)                               | the active rules anchored to a file                                |
+| [`for <path>`](#for)                               | the active rules anchored to a file or a folder                    |
 | [`for --changed <ref>`](#for)                      | the active rules anchored to the files changed since a ref         |
 | [`impact <id>`](#impact)                           | the files and tests a rule touches                                 |
 | [`affected`](#affected)                            | the rules a change touches, by file and by key word                |
@@ -424,6 +424,15 @@ R-CLI-001 (clients): A client document number is unique per country. (lines 12-3
 
 Line ranges come from `@implements` regions and resolved [evidence](#evidence). `--json` rows carry `regions: [{ line, endLine }]` and `evidence: [{ entry, line, endLine }]` (`[]` when none). Exit 1: path outside the rulebook root.
 
+Given a folder, `for` answers the active rules anchored to any file of the repository inside it, each with those files, so you can ask for an area before you know its files:
+
+```sh
+$ rulebookguard for src/dispatch
+No active rules anchored to files under src/dispatch/.
+```
+
+Its `--json` is `{ path, folder: true, rules }`; each rule carries its own `files`.
+
 `for --changed <ref>` lists the active rules anchored to the files changed since a ref, each with those files. Use it to see which rules a pull request touches.
 
 ```sh
@@ -458,7 +467,7 @@ Flows using R-CLI-001 (1):
 
 ### `affected`
 
-`affected [--path <p>]... [--search <text>]...`: the rules a change touches, in one call. For each `--path`, the active rules anchored to it (as `for`); for each `--search`, the rules in any status holding every word of it (as `search`); then the contexts of all of them. A path, a text or the context list with no rules prints `(none)`, so an empty answer is explicit. It needs at least one `--path` or `--search` (exit 2). Exit 1: a path outside the rulebook root.
+`affected [--path <p>]... [--search <text>]...`: the rules a change touches, in one call. For each `--path`, the active rules anchored to it, or to any file inside it when it is a folder (as `for`); for each `--search`, the rules in any status holding every word of it (as `search`); then the contexts of all of them. A path, a text or the context list with no rules prints `(none)`, so an empty answer is explicit. It needs at least one `--path` or `--search` (exit 2). Exit 1: a path outside the rulebook root.
 
 ```sh
 $ rulebookguard affected --path src/clients/create.go --search "loyalty points"
@@ -693,6 +702,7 @@ On `SessionStart`, in a project with a valid `rulebookguard.config.yaml` (found 
 
 - Reads the event JSON on stdin and takes `tool_input.file_path` (relative paths resolve against the event's `cwd`). Finds `rulebookguard.config.yaml` by walking up from that file.
 - A `PostToolUse` hook on `Read` delivers the rules with the file contents, before Claude writes a change (Claude Code requires reading a file before editing it).
+- Before an `Edit` or a `MultiEdit` (a `PreToolUse` event with that `tool_name`) the read already carried the texts, so it only names the rules (id, context, summary, rule file and lines) and ends with a pointer to `rules_show`.
 - Each rule comes with its id, context, summary, rule file, the lines of its `@implements` regions and evidence in that file, and full text. Above 10,000 characters only summaries are listed, with a pointer to `rulebookguard show <id>`.
 - The header follows `language`.
 
@@ -704,7 +714,7 @@ On `SessionStart`, in a project with a valid `rulebookguard.config.yaml` (found 
 
 | Tool             | Input                                                  | Answers                                                        |
 | ---------------- | ------------------------------------------------------ | -------------------------------------------------------------- |
-| `rules_for`      | `path`: absolute, or relative to the project directory | what `rulebookguard for <path> --json` prints                  |
+| `rules_for`      | `path`: absolute, or relative to the project directory | what `rulebookguard for <path> --json` prints (file or folder) |
 | `rules_show`     | `id`: a rule id                                        | what `rulebookguard show <id> --json` prints                   |
 | `contexts`       | none                                                   | what `rulebookguard contexts --json` prints                    |
 | `rules_list`     | `context`?, `status`?                                  | what `rulebookguard list --json` prints with those options     |
@@ -847,7 +857,7 @@ The plugin in [`rulebookguard/`](rulebookguard) provides:
 
 | Piece                                | What it does                                                                                                                                                                                                                                                        |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hooks                                | run `rulebookguard hook` at every session start (the rule impact protocol), after every `Read` and before every `Write` (a `Write` of a new file gets the rules right after creation)                                                                               |
+| Hooks                                | run `rulebookguard hook` at every session start (the rule impact protocol), after every `Read`, and before every `Write`, `Edit` and `MultiEdit` (an edit gets the rule names only)                                                                                 |
 | MCP server                           | the [`mcp`](#mcp) tools, for files Claude has not opened and for working on the rulebook                                                                                                                                                                            |
 | Skill `rulebookguard:rules`          | the rule impact protocol on every task: explore the rules involved, classify each behavior (covered, new `proposed` rule, not a rule), ask before changing an active rule, implement rule → tests → code → `lint`, close with `lint --base` and the rules touched   |
 | Skill `rulebookguard:rule-writing`   | the shared writing guide: one verifiable behavior, a one-line business summary, Gherkin, `origin` and `evidence` for extracted rules, `## Decisions`                                                                                                                |

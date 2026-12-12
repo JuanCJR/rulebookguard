@@ -334,7 +334,7 @@ El reporte es un [reporte JSON de Playwright](https://playwright.dev/docs/test-r
 | [`list`](#contexts-list-show-search)               | ids y resúmenes de las reglas (L1)                                             |
 | [`show <id>`](#contexts-list-show-search)          | la regla completa (L2)                                                         |
 | [`search <text>`](#contexts-list-show-search)      | reglas que contienen todas las palabras de un texto                            |
-| [`for <path>`](#for)                               | las reglas activas ancladas a un archivo                                       |
+| [`for <path>`](#for)                               | las reglas activas ancladas a un archivo o una carpeta                         |
 | [`for --changed <ref>`](#for)                      | las reglas activas ancladas a los archivos cambiados desde una ref             |
 | [`impact <id>`](#impact)                           | los archivos y tests que toca una regla                                        |
 | [`affected`](#affected)                            | las reglas que toca un cambio, por archivo y por palabra clave                 |
@@ -427,6 +427,15 @@ R-CLI-001 (clients): A client document number is unique per country. (lines 12-3
 
 Los rangos de líneas salen de las regiones `@implements` y de la [evidencia](#evidencia) resuelta. Las filas de `--json` incluyen `regions: [{ line, endLine }]` y `evidence: [{ entry, line, endLine }]` (`[]` si no hay). Sale con 1: ruta fuera de la raíz del rulebook.
 
+Con una carpeta, `for` responde las reglas activas ancladas a cualquier archivo del repositorio dentro de ella, cada una con esos archivos, así puedes consultar un área antes de conocer sus archivos:
+
+```sh
+$ rulebookguard for src/dispatch
+No hay reglas activas ancladas a archivos bajo src/dispatch/.
+```
+
+Su `--json` es `{ path, folder: true, rules }`; cada regla lleva sus propios `files`.
+
 `for --changed <ref>` lista las reglas activas ancladas a los archivos cambiados desde una ref, cada una con esos archivos. Úsalo para ver qué reglas toca un pull request.
 
 ```sh
@@ -461,7 +470,7 @@ Flows using R-CLI-001 (1):
 
 ### `affected`
 
-`affected [--path <p>]... [--search <text>]...`: las reglas que toca un cambio, en una sola llamada. Para cada `--path`, las reglas activas ancladas a él (como `for`); para cada `--search`, las reglas en cualquier estado que contienen todas sus palabras (como `search`); y luego los contextos de todas ellas. Una ruta, un texto o la lista de contextos sin reglas imprime `(none)`, así que una respuesta vacía es explícita. Necesita al menos un `--path` o un `--search` (sale con 2). Sale con 1: una ruta fuera de la raíz del rulebook.
+`affected [--path <p>]... [--search <text>]...`: las reglas que toca un cambio, en una sola llamada. Para cada `--path`, las reglas activas ancladas a él, o a cualquier archivo dentro de él si es una carpeta (como `for`); para cada `--search`, las reglas en cualquier estado que contienen todas sus palabras (como `search`); y luego los contextos de todas ellas. Una ruta, un texto o la lista de contextos sin reglas imprime `(none)`, así que una respuesta vacía es explícita. Necesita al menos un `--path` o un `--search` (sale con 2). Sale con 1: una ruta fuera de la raíz del rulebook.
 
 ```sh
 $ rulebookguard affected --path src/clients/create.go --search "loyalty points"
@@ -696,6 +705,7 @@ En `SessionStart`, en un proyecto con un `rulebookguard.config.yaml` válido (bu
 
 - Lee el JSON del evento por stdin y toma `tool_input.file_path` (las rutas relativas se resuelven contra el `cwd` del evento). Busca `rulebookguard.config.yaml` subiendo desde ese archivo.
 - Un hook `PostToolUse` sobre `Read` entrega las reglas junto con el contenido del archivo, antes de que Claude escriba un cambio (Claude Code exige leer un archivo antes de editarlo).
+- Antes de un `Edit` o un `MultiEdit` (un evento `PreToolUse` con ese `tool_name`) la lectura ya trajo los textos, así que solo nombra las reglas (id, contexto, resumen, archivo de regla y líneas) y termina indicando usar `rules_show`.
 - Cada regla incluye su id, contexto, resumen, archivo de regla, las líneas de sus regiones `@implements` y su evidencia en ese archivo, y el texto completo. Por encima de 10.000 caracteres solo se listan los resúmenes, con una indicación de usar `rulebookguard show <id>`.
 - El encabezado sigue a `language`.
 
@@ -707,7 +717,7 @@ En `SessionStart`, en un proyecto con un `rulebookguard.config.yaml` válido (bu
 
 | Herramienta      | Entrada                                                | Responde                                                              |
 | ---------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
-| `rules_for`      | `path`: absoluta o relativa al directorio del proyecto | lo que imprime `rulebookguard for <path> --json`                      |
+| `rules_for`      | `path`: absoluta o relativa al directorio del proyecto | lo que imprime `rulebookguard for <path> --json` (archivo o carpeta)  |
 | `rules_show`     | `id`: un id de regla                                   | lo que imprime `rulebookguard show <id> --json`                       |
 | `contexts`       | ninguna                                                | lo que imprime `rulebookguard contexts --json`                        |
 | `rules_list`     | `context`?, `status`?                                  | lo que imprime `rulebookguard list --json` con esas opciones          |
@@ -850,7 +860,7 @@ El plugin de [`rulebookguard/`](rulebookguard) incluye:
 
 | Pieza                                | Qué hace                                                                                                                                                                                                                                                                                         |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Hooks                                | ejecutan `rulebookguard hook` al iniciar cada sesión (el protocolo de impacto), después de cada `Read` y antes de cada `Write` (un `Write` de un archivo nuevo recibe las reglas justo después de crearlo)                                                                                       |
+| Hooks                                | ejecutan `rulebookguard hook` al iniciar cada sesión (el protocolo de impacto), después de cada `Read`, y antes de cada `Write`, `Edit` y `MultiEdit` (una edición solo recibe los nombres de las reglas)                                                                                        |
 | Servidor MCP                         | las herramientas de [`mcp`](#mcp), para archivos que Claude no abrió y para trabajar sobre el rulebook                                                                                                                                                                                           |
 | Skill `rulebookguard:rules`          | el protocolo de impacto en cada tarea: explorar las reglas involucradas, clasificar cada comportamiento (cubierto, regla nueva `proposed`, no es regla), preguntar antes de cambiar una regla activa, implementar regla → tests → código → `lint`, cerrar con `lint --base` y las reglas tocadas |
 | Skill `rulebookguard:rule-writing`   | la guía de redacción compartida: un comportamiento verificable, un resumen de negocio en una línea, Gherkin, `origin` y `evidence` para reglas extraídas, `## Decisions`                                                                                                                         |

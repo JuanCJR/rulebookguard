@@ -10,7 +10,13 @@ export const HOOK_BODY_LIMIT = 10_000;
 
 const TEXT: Record<
   RuleLanguage,
-  { header: (path: string) => string; ruleFile: string; lines: string; omitted: string }
+  {
+    header: (path: string) => string;
+    ruleFile: string;
+    lines: string;
+    omitted: string;
+    onEdit: string;
+  }
 > = {
   en: {
     header: (path) =>
@@ -18,6 +24,8 @@ const TEXT: Record<
     ruleFile: 'Rule file',
     lines: 'Lines',
     omitted: `Rule texts omitted (over ${HOOK_BODY_LIMIT} characters); run \`rulebookguard show <id>\` for the full text.`,
+    onEdit:
+      'Rule texts are not repeated on an edit; read a rule in full with the `rules_show` tool (or `rulebookguard show <id>`) before an edit that touches it.',
   },
   es: {
     header: (path) =>
@@ -25,6 +33,8 @@ const TEXT: Record<
     ruleFile: 'Archivo de la regla',
     lines: 'Líneas',
     omitted: `Se omitió el texto de las reglas (más de ${HOOK_BODY_LIMIT} caracteres); ejecuta \`rulebookguard show <id>\` para verlo completo.`,
+    onEdit:
+      'En una edición no se repite el texto de las reglas; lee una regla completa con la herramienta `rules_show` (o `rulebookguard show <id>`) antes de una edición que la toque.',
   },
 };
 
@@ -50,10 +60,14 @@ export async function hookCommand(io: CliIo): Promise<void> {
 
 const TOOL_EVENTS = ['PreToolUse', 'PostToolUse'] as const;
 const SESSION_START = 'SessionStart';
+// Claude Code asks to read a file before editing it, and that read already carried the rule texts.
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit']);
 
 interface ToolEvent {
   name: (typeof TOOL_EVENTS)[number];
   filePath: string;
+  /** An edit of a file already read: name the rules, without their texts. */
+  edit: boolean;
   cwd?: string;
 }
 
@@ -99,6 +113,7 @@ async function hookContext(event: ToolEvent, cwd: string): Promise<string | unde
     rules,
     (id) => mergeSpans(regions(id), evidence(id)),
     TEXT[catalog.config.language ?? 'en'],
+    event.edit,
   );
 }
 
@@ -114,9 +129,15 @@ function parseEvent(input: string): ToolEvent | SessionEvent | undefined {
   }
   const {
     hook_event_name: name,
+    tool_name: toolName,
     tool_input: toolInput,
     cwd,
-  } = event as { hook_event_name?: unknown; tool_input?: unknown; cwd?: unknown };
+  } = event as {
+    hook_event_name?: unknown;
+    tool_name?: unknown;
+    tool_input?: unknown;
+    cwd?: unknown;
+  };
   if (name === SESSION_START) {
     return typeof cwd === 'string' ? { name, cwd } : { name };
   }
@@ -125,9 +146,13 @@ function parseEvent(input: string): ToolEvent | SessionEvent | undefined {
   if (toolEvent === undefined || typeof filePath !== 'string' || filePath === '') {
     return undefined;
   }
+  // @implements R-AGT-008
+  const edit =
+    toolEvent === 'PreToolUse' && typeof toolName === 'string' && EDIT_TOOLS.has(toolName);
+  // @endimplements R-AGT-008
   return typeof cwd === 'string'
-    ? { name: toolEvent, filePath, cwd }
-    : { name: toolEvent, filePath };
+    ? { name: toolEvent, filePath, edit, cwd }
+    : { name: toolEvent, filePath, edit };
 }
 
 function render(
@@ -135,9 +160,10 @@ function render(
   rules: RuleDoc[],
   regions: (id: string) => LineSpanJson[],
   text: (typeof TEXT)[RuleLanguage],
+  edit: boolean,
 ): string {
   const bodies = rules.reduce((total, rule) => total + rule.body.trim().length, 0);
-  const withBodies = bodies <= HOOK_BODY_LIMIT;
+  const withBodies = !edit && bodies <= HOOK_BODY_LIMIT;
   const sections = rules.map((rule) => {
     const spans = regions(rule.id);
     const lines = [
@@ -148,7 +174,9 @@ function render(
     return withBodies ? [...lines, '', rule.body.trim()].join('\n') : lines.join('\n');
   });
   const parts = [text.header(path), ...sections];
-  if (!withBodies) {
+  if (edit) {
+    parts.push(text.onEdit);
+  } else if (!withBodies) {
     parts.push(text.omitted);
   }
   return parts.join('\n\n');

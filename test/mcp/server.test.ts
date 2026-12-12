@@ -86,6 +86,21 @@ describe('mcp server', () => {
     );
   });
 
+  // @rule R-AGT-009
+  it('rules_for answers for a folder, also from an absolute path', async () => {
+    const client = await connect(await scratchDir());
+
+    const result = await client.callTool({
+      name: 'rules_for',
+      arguments: { path: join(repo, 'src/clients') },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(JSON.parse(text(result))).toMatchObject({ path: 'src/clients', folder: true });
+    expect(text(result)).toBe((await runCli(['for', 'src/clients', '--json'], repo)).stdout);
+  });
+  // @endrule R-AGT-009
+
   it('rules_show answers what show --json answers', async () => {
     const client = await connect(repo);
 

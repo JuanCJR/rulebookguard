@@ -322,9 +322,60 @@ describe('for', () => {
     );
   });
 
-  it('answers for a directory as before, without reading it', async () => {
-    expect(await ok(['for', 'src/clients'])).toBe('No active rules anchored to src/clients.\n');
+  // @rule R-AGT-009
+  it('answers for a folder the rules anchored to any file in it, with those files', async () => {
+    expect(await ok(['for', 'src/clients'])).toBe(
+      [
+        'R-BIL-001 (billing): Every new client gets a zero-balance account.',
+        '  src/clients/create.go',
+        'R-CLI-001 (clients): A client document number is unique per country.',
+        '  src/clients/create.go',
+        '  src/clients/legacy/import.go',
+        '  src/clients/update.go',
+        '',
+      ].join('\n'),
+    );
   });
+
+  it('accepts a folder with a trailing slash, relative to the working directory', async () => {
+    expect(await ok(['for', 'legacy/'], join(repo, 'src/clients'))).toBe(
+      [
+        'R-CLI-001 (clients): A client document number is unique per country.',
+        '  src/clients/legacy/import.go',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('says when no active rule is anchored to a file of the folder', async () => {
+    expect(await ok(['for', 'tests'])).toBe('No active rules anchored to files under tests/.\n');
+  });
+
+  it('marks a folder in JSON', async () => {
+    expect(await json(['for', 'src/billing'])).toEqual({
+      path: 'src/billing',
+      folder: true,
+      rules: [
+        {
+          id: 'R-BIL-001',
+          context: 'billing',
+          status: 'active',
+          summary: 'Every new client gets a zero-balance account.',
+          file: 'docs/rules/billing/R-BIL-001.md',
+          files: ['src/billing/invoice.go', 'src/billing/tax.go'],
+        },
+        {
+          id: 'R-BIL-002',
+          context: 'billing',
+          status: 'active',
+          summary: 'Invoices are numbered without gaps.',
+          file: 'docs/rules/billing/R-BIL-002.md',
+          files: ['src/billing/invoice.go'],
+        },
+      ],
+    });
+  });
+  // @endrule R-AGT-009
 
   it('says when no active rule is anchored', async () => {
     expect(await ok(['for', 'README.md'])).toBe('No active rules anchored to README.md.\n');
@@ -580,6 +631,24 @@ describe('affected', () => {
   });
 });
 // @endrule R-AGT-007
+
+// @rule R-AGT-009
+describe('affected with a folder', () => {
+  it('lists the active rules anchored to any file of the folder', async () => {
+    expect(await ok(['affected', '--path', 'src/billing', '--path', 'tests'])).toBe(
+      [
+        'src/billing',
+        '  R-BIL-001 (billing): Every new client gets a zero-balance account.',
+        '  R-BIL-002 (billing): Invoices are numbered without gaps.',
+        'tests',
+        '  (none)',
+        'Contexts: billing',
+        '',
+      ].join('\n'),
+    );
+  });
+});
+// @endrule R-AGT-009
 
 describe('read commands in a fresh git work tree', () => {
   it('print the same output as in the fixture, without warnings', async () => {

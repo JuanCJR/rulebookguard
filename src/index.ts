@@ -87,6 +87,7 @@ export {
 export type {
   ContextsJson,
   ForChangedJson,
+  ForFolderJson,
   ForJson,
   ImpactJson,
   ListJson,

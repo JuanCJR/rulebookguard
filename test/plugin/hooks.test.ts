@@ -14,12 +14,20 @@ async function pluginHooks(): Promise<Record<string, HookEntry[]>> {
 }
 
 describe('plugin hooks', () => {
-  it('injects the rules of a file after a Read and before a Write', async () => {
+  it('injects the rules of a file after a Read', async () => {
     const hooks = await pluginHooks();
 
     expect(hooks.PostToolUse?.map((entry) => entry.matcher)).toEqual(['Read']);
-    expect(hooks.PreToolUse?.map((entry) => entry.matcher)).toEqual(['Write']);
   });
+
+  // @rule R-AGT-008
+  it('runs the hook before a Write, an Edit and a MultiEdit', async () => {
+    const hooks = await pluginHooks();
+
+    expect(hooks.PreToolUse?.map((entry) => entry.matcher)).toEqual(['Write|Edit|MultiEdit']);
+    expect(hooks.PreToolUse?.[0]?.hooks.map((hook) => hook.command)).toEqual([HOOK_COMMAND]);
+  });
+  // @endrule R-AGT-008
 
   // @rule R-AGT-005
   it('runs the hook on every SessionStart source, so the protocol survives a compaction', async () => {

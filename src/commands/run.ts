@@ -319,7 +319,7 @@ async function dispatch(argv: string[], io: CliIo): Promise<number> {
       await impactCommand(catalog, io, argument, json);
       break;
     case 'affected':
-      affectedCommand(catalog, io, { paths, searches, json });
+      await affectedCommand(catalog, io, { paths, searches, json });
       break;
     case 'new':
       await newCommand(catalog, io, argument, values.prefix as string | undefined);

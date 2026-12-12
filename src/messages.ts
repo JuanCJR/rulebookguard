@@ -33,6 +33,7 @@ export interface Messages {
   noContexts: string;
   noRules: string;
   noActiveRulesFor: (path: string) => string;
+  noActiveRulesUnder: (path: string) => string;
   noActiveRulesForChanged: (ref: string) => string;
   lines: (spans: string) => string;
   filesMatched: (count: number) => string;
@@ -159,6 +160,7 @@ const EN: Messages = {
   noContexts: 'No contexts found. Create one with "rulebookguard new <context>".',
   noRules: 'No rules found.',
   noActiveRulesFor: (path) => `No active rules anchored to ${path}.`,
+  noActiveRulesUnder: (path) => `No active rules anchored to files under ${path}/.`,
   noActiveRulesForChanged: (ref) => `No active rules anchored to the files changed since ${ref}.`,
   lines: (spans) => `lines ${spans}`,
   filesMatched: (count) => `Files matched by anchors (${count}):`,
@@ -342,6 +344,7 @@ const ES: Messages = {
   noContexts: 'No se encontraron contextos. Crea uno con "rulebookguard new <contexto>".',
   noRules: 'No se encontraron reglas.',
   noActiveRulesFor: (path) => `No hay reglas activas ancladas a ${path}.`,
+  noActiveRulesUnder: (path) => `No hay reglas activas ancladas a archivos bajo ${path}/.`,
   noActiveRulesForChanged: (ref) =>
     `No hay reglas activas ancladas a los archivos cambiados desde ${ref}.`,
   lines: (spans) => `líneas ${spans}`,

@@ -30,9 +30,17 @@ async function hook(input: string, cwd: string) {
 function event(filePath: string, extra: Record<string, unknown> = {}): string {
   return JSON.stringify({
     hook_event_name: 'PreToolUse',
-    tool_name: 'Edit',
-    tool_input: { file_path: filePath, old_string: 'a', new_string: 'b' },
+    tool_name: 'Write',
+    tool_input: { file_path: filePath, content: 'package x\n' },
     ...extra,
+  });
+}
+
+function editEvent(filePath: string, toolName = 'Edit'): string {
+  return JSON.stringify({
+    hook_event_name: 'PreToolUse',
+    tool_name: toolName,
+    tool_input: { file_path: filePath, old_string: 'a', new_string: 'b' },
   });
 }
 
@@ -296,6 +304,63 @@ describe('hook', () => {
     expect(await hook(sessionStart(cwd), cwd)).toEqual({ status: 0, stdout: '', stderr: '' });
   });
   // @endrule R-AGT-005
+
+  // @rule R-AGT-008
+  it('names the rules of a file before an edit, without their texts', async () => {
+    const repo = await scratchRepo();
+
+    const result = await hook(editEvent(join(repo, 'src/clients/create.go')), repo);
+
+    expect(result.status).toBe(0);
+    expect(context(result.stdout)).toBe(
+      [
+        'Business rules anchored to src/clients/create.go (rulebookguard). They are the source of truth: keep any change to this file consistent with them, and change the rule first if a change alters its behavior.',
+        '',
+        '## R-BIL-001 (billing): Every new client gets a zero-balance account.',
+        'Rule file: docs/rules/billing/R-BIL-001.md',
+        '',
+        '## R-CLI-001 (clients): A client document number is unique per country.',
+        'Rule file: docs/rules/clients/R-CLI-001.md',
+        '',
+        'Rule texts are not repeated on an edit; read a rule in full with the `rules_show` tool (or `rulebookguard show <id>`) before an edit that touches it.',
+      ].join('\n'),
+    );
+  });
+
+  it('names the rules before a MultiEdit too, in the configured language', async () => {
+    const repo = await scratchRepo();
+    const config = join(repo, 'rulebookguard.config.yaml');
+    await writeFile(config, `${await readFile(config, 'utf8')}language: es\n`);
+
+    const text = context(
+      (await hook(editEvent(join(repo, 'src/billing/invoice.go'), 'MultiEdit'), repo)).stdout,
+    );
+
+    expect(text).toContain('## R-BIL-002 (billing): Invoices are numbered without gaps.');
+    expect(text).not.toContain('Invoice numbers');
+    expect(text.split('\n').at(-1)).toBe(
+      'En una edición no se repite el texto de las reglas; lee una regla completa con la herramienta `rules_show` (o `rulebookguard show <id>`) antes de una edición que la toque.',
+    );
+  });
+
+  it('still hands over the full texts before a Write', async () => {
+    const repo = await scratchRepo();
+
+    const text = context((await hook(event(join(repo, 'src/billing/invoice.go')), repo)).stdout);
+
+    expect(text).toContain((await body(repo, 'docs/rules/billing/R-BIL-002.md')).trim());
+  });
+
+  it('gives an edit of a file no active rule anchors nothing', async () => {
+    const repo = await scratchRepo();
+
+    expect(await hook(editEvent(join(repo, 'README.md')), repo)).toEqual({
+      status: 0,
+      stdout: '',
+      stderr: '',
+    });
+  });
+  // @endrule R-AGT-008
 
   it('is listed in the usage', async () => {
     let usage = '';
