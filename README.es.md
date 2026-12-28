@@ -31,7 +31,7 @@ docs/rules/clients/R-CLI-001.md   ── anchors ──▶  src/clients/**/*.ts
 Requiere Node.js 22 o superior. Ningún archivo de tu código importa rulebookguard, así que ejecútalo con `npx` y fija la versión:
 
 ```sh
-npx rulebookguard@0.20.0 lint
+npx rulebookguard@0.20.1 lint
 ```
 
 Cada versión fija sus dependencias para npm y `npx` (`pnpm dlx` y otros ignoran ese bloqueo). Para mantener la versión en tu lockfile:
@@ -42,10 +42,10 @@ npm install --save-dev rulebookguard
 
 ## Inicio rápido
 
-1. `npx rulebookguard@0.20.0 init clients --ci` escribe `rulebookguard.config.yaml`, el contexto `clients` y un workflow de CI. Ajusta `testGlobs` en la [configuración](#configuración).
-2. `npx rulebookguard@0.20.0 new clients` crea `docs/rules/clients/R-CLI-001.md` como `proposed`.
+1. `npx rulebookguard@0.20.1 init clients --ci` escribe `rulebookguard.config.yaml`, el contexto `clients` y un workflow de CI. Ajusta `testGlobs` en la [configuración](#configuración).
+2. `npx rulebookguard@0.20.1 new clients` crea `docs/rules/clients/R-CLI-001.md` como `proposed`.
 3. Escribe la regla, agrega sus `anchors` y pon `status: active`. Envuelve el test que la prueba con `@rule R-CLI-001` y `@endrule R-CLI-001`.
-4. Ejecuta `npx rulebookguard@0.20.0 lint`. Luego agrégalo a la CI con la [receta de CI](#receta-de-ci).
+4. Ejecuta `npx rulebookguard@0.20.1 lint`. Luego agrégalo a la CI con la [receta de CI](#receta-de-ci).
 
 ## Escribir reglas
 
@@ -731,7 +731,7 @@ Cada herramienta acepta además `project`?. Un comando que falla responde con un
 > npm install --save-dev rulebookguard @rulebookguard/site
 > ```
 >
-> Sin él salen con 1 y el mensaje `The site commands need the @rulebookguard/site package. Install it next to rulebookguard: npm install --save-dev @rulebookguard/site`. Para una ejecución puntual: `npx -p rulebookguard@0.20.0 -p @rulebookguard/site@0.20.0 rulebookguard site:run`.
+> Sin él salen con 1 y el mensaje `The site commands need the @rulebookguard/site package. Install it next to rulebookguard: npm install --save-dev @rulebookguard/site`. Para una ejecución puntual: `npx -p rulebookguard@0.20.1 -p @rulebookguard/site@0.20.1 rulebookguard site:run`.
 
 | Comando                                                                    | Qué hace                                                                                                                               |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -829,7 +829,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: npx --yes rulebookguard@0.20.0 lint --base origin/${{ github.base_ref }}
+      - run: npx --yes rulebookguard@0.20.1 lint --base origin/${{ github.base_ref }}
 ```
 
 > [!TIP]
@@ -882,7 +882,7 @@ Mantén `rulebookguard.config.yaml` en la raíz del workspace de Kiro: Kiro lee 
 | Power en [`rulebookguard/`](rulebookguard) | las skills `rules`, `rule-writing`, `rule-review`, `rule-implement`, `flow-map` y `flow-review` y el servidor MCP | importarlo desde GitHub            |
 | [Custom agents](#export)                   | `rule-author` y `rule-miner`                                                                                      | `rulebookguard export kiro-agents` |
 
-Para instalar el power: panel Powers → **Add Custom Power** → **Import power from GitHub**, con `https://github.com/JuanCJR/rulebookguard/tree/v0.20.0/rulebookguard`. Kiro le pone al power el nombre del último segmento de esa URL, `rulebookguard`; también sirve **Import power from a folder** con un clon de la carpeta `rulebookguard`. Su servidor MCP ejecuta `npx --yes rulebookguard@0.20.0 mcp` (necesita Node.js y red la primera vez). Kiro lo inicia en la carpeta del propio power y no le ofrece los roots del workspace, así que cada herramienta acepta un argumento `project` con la carpeta del workspace, que la skill `rules` le indica pasar al agente, y `rules_for` encuentra por sí sola el rulebook de una ruta de archivo absoluta. Si las herramientas siguen respondiendo `No rulebookguard.config.yaml in ...`, agrega la misma entrada, sin `--project`, al `.kiro/settings/mcp.json` del workspace: Kiro inicia los servidores del workspace en la primera carpeta del workspace. No hay hook para Kiro: los archivos de steering ya entregan las reglas.
+Para instalar el power: panel Powers → **Add Custom Power** → **Import power from GitHub**, con `https://github.com/JuanCJR/rulebookguard/tree/v0.20.1/rulebookguard`. Kiro le pone al power el nombre del último segmento de esa URL, `rulebookguard`; también sirve **Import power from a folder** con un clon de la carpeta `rulebookguard`. Su servidor MCP ejecuta `npx --yes rulebookguard@0.20.1 mcp` (necesita Node.js y red la primera vez). Kiro lo inicia en la carpeta del propio power y no le ofrece los roots del workspace, así que cada herramienta acepta un argumento `project` con la carpeta del workspace, que la skill `rules` le indica pasar al agente, y `rules_for` encuentra por sí sola el rulebook de una ruta de archivo absoluta. Si las herramientas siguen respondiendo `No rulebookguard.config.yaml in ...`, agrega la misma entrada, sin `--project`, al `.kiro/settings/mcp.json` del workspace: Kiro inicia los servidores del workspace en la primera carpeta del workspace. No hay hook para Kiro: los archivos de steering ya entregan las reglas.
 
 > [!NOTE]
 > Kiro CLI V1 y V2 no cargan automáticamente los archivos de steering `fileMatch`; ahí usa `rulebookguard export agents-md`. Los powers aparecen en CLI V3. Un custom agent lee los archivos de steering solo si sus `resources` incluyen `file://.kiro/steering/**/*.md`.
@@ -936,6 +936,7 @@ Luego di "review the questions of the clients rules with me": el agente las hace
 
 | Versión | Qué hacer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.20.1  | Actualiza juntos el paquete y el plugin de Claude Code: los hooks leen solo lo que necesita cada evento, así que son más rápidos en rulebooks grandes, y los agentes y las skills están ajustados para Claude Opus 5.6. Si commiteas los agentes de Kiro, vuelve a ejecutar `export kiro-agents`.                                                                                                                                                                                                                                                                                                                                                                                      |
 | 0.20    | Nada obligatorio. Nuevo: [flujos](#flujos) en `docs/flows`, los comandos `flows`, `flow show` y `flow status`, las herramientas MCP `flows_list`, `flows_show` y `flows_status`, páginas de flujos en el sitio (`--report`), flujos en `impact`, y las skills `flow-map` y `flow-review`: actualiza el plugin de Claude Code y el power de Kiro para tenerlas. Lleva a 0.20 todo rulebookguard que ejecutes (CLI, MCP, CI) antes de commitear `flowsDir` o `flowPrefixes`: las versiones anteriores rechazan esas claves. Un rulebook sin flujos pasa lint como antes.                                                                                                                 |
 | 0.19    | Actualiza el plugin de Claude Code (en cada scope donde esté instalado: `claude plugin update rulebookguard@rulebookguard --scope <user\|project>`) y el power de Kiro. Nuevo: la skill `rule-implement` [implementa las reglas pendientes](#implementar-las-reglas-pendientes). Una decisión ahora se cierra con otra posterior que la nombra (`implements D1`).                                                                                                                                                                                                                                                                                                                      |
 | 0.18    | Revisa los scripts de CI que leen el código de salida de `lint`: ahora sale con 2, no con 1, cuando no puede ejecutarse (una configuración inválida, una referencia de `--base` desconocida, `--base` fuera de un work tree de git). Los hallazgos siguen saliendo con 1. Nuevos avisos: `deprecated-rule-reference` y `misplaced-marker` (un marcador `@rule` o `@implements` en un comentario después de código se ignora). Las reglas deprecadas ya no necesitan anchors ni cuentan para el presupuesto de anchors. `lint --base` ignora el cambio de una regla que solo toca su `## Decisions`, su `## Questions for the business`, su evidencia o su estado de proposed a active. |

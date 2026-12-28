@@ -28,7 +28,7 @@ docs/rules/clients/R-CLI-001.md   ── anchors ──▶  src/clients/**/*.ts
 Requires Node.js 22 or later. Nothing in your code imports rulebookguard, so run it with `npx` and pin the version:
 
 ```sh
-npx rulebookguard@0.20.0 lint
+npx rulebookguard@0.20.1 lint
 ```
 
 Each release locks its dependencies for npm and `npx` (`pnpm dlx` and others ignore that lock). To keep the version in your lockfile instead:
@@ -39,10 +39,10 @@ npm install --save-dev rulebookguard
 
 ## Quick start
 
-1. `npx rulebookguard@0.20.0 init clients --ci` writes `rulebookguard.config.yaml`, the `clients` context and a CI workflow. Adjust `testGlobs` in the [config](#configuration).
-2. `npx rulebookguard@0.20.0 new clients` creates `docs/rules/clients/R-CLI-001.md` as `proposed`.
+1. `npx rulebookguard@0.20.1 init clients --ci` writes `rulebookguard.config.yaml`, the `clients` context and a CI workflow. Adjust `testGlobs` in the [config](#configuration).
+2. `npx rulebookguard@0.20.1 new clients` creates `docs/rules/clients/R-CLI-001.md` as `proposed`.
 3. Write the rule, add its `anchors`, and set `status: active`. Wrap the test that proves it with `@rule R-CLI-001` and `@endrule R-CLI-001`.
-4. `npx rulebookguard@0.20.0 lint`. Then add it to CI with the [CI recipe](#ci-recipe).
+4. `npx rulebookguard@0.20.1 lint`. Then add it to CI with the [CI recipe](#ci-recipe).
 
 ## Writing rules
 
@@ -728,7 +728,7 @@ Every tool takes `project`? besides the input above. A failing command answers a
 > npm install --save-dev rulebookguard @rulebookguard/site
 > ```
 >
-> Without it they exit 1 with `The site commands need the @rulebookguard/site package. Install it next to rulebookguard: npm install --save-dev @rulebookguard/site`. One-off: `npx -p rulebookguard@0.20.0 -p @rulebookguard/site@0.20.0 rulebookguard site:run`.
+> Without it they exit 1 with `The site commands need the @rulebookguard/site package. Install it next to rulebookguard: npm install --save-dev @rulebookguard/site`. One-off: `npx -p rulebookguard@0.20.1 -p @rulebookguard/site@0.20.1 rulebookguard site:run`.
 
 | Command                                                                     | What it does                                                                                                               |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -826,7 +826,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: npx --yes rulebookguard@0.20.0 lint --base origin/${{ github.base_ref }}
+      - run: npx --yes rulebookguard@0.20.1 lint --base origin/${{ github.base_ref }}
 ```
 
 > [!TIP]
@@ -879,7 +879,7 @@ Keep `rulebookguard.config.yaml` at the Kiro workspace root: Kiro reads `.kiro/`
 | Power in [`rulebookguard/`](rulebookguard) | the `rules`, `rule-writing`, `rule-review`, `rule-implement`, `flow-map` and `flow-review` skills and the MCP server | import it from GitHub              |
 | [Custom agents](#export)                   | `rule-author` and `rule-miner`                                                                                       | `rulebookguard export kiro-agents` |
 
-To install the power: Powers panel → **Add Custom Power** → **Import power from GitHub**, with `https://github.com/JuanCJR/rulebookguard/tree/v0.20.0/rulebookguard`. Kiro names the power after the last segment of that URL, `rulebookguard`; **Import power from a folder** with a clone of the `rulebookguard` folder works too. Its MCP server runs `npx --yes rulebookguard@0.20.0 mcp` (needs Node.js and network the first time). Kiro starts it in the power's own folder and offers it no workspace roots, so each tool takes a `project` argument with the workspace folder, which the `rules` skill tells the agent to pass, and `rules_for` finds the rulebook of an absolute file path by itself. If the tools still answer `No rulebookguard.config.yaml in ...`, add the same entry, without `--project`, to the workspace `.kiro/settings/mcp.json`: Kiro starts workspace servers in the first workspace folder. There is no Kiro hook: steering files already deliver the rules.
+To install the power: Powers panel → **Add Custom Power** → **Import power from GitHub**, with `https://github.com/JuanCJR/rulebookguard/tree/v0.20.1/rulebookguard`. Kiro names the power after the last segment of that URL, `rulebookguard`; **Import power from a folder** with a clone of the `rulebookguard` folder works too. Its MCP server runs `npx --yes rulebookguard@0.20.1 mcp` (needs Node.js and network the first time). Kiro starts it in the power's own folder and offers it no workspace roots, so each tool takes a `project` argument with the workspace folder, which the `rules` skill tells the agent to pass, and `rules_for` finds the rulebook of an absolute file path by itself. If the tools still answer `No rulebookguard.config.yaml in ...`, add the same entry, without `--project`, to the workspace `.kiro/settings/mcp.json`: Kiro starts workspace servers in the first workspace folder. There is no Kiro hook: steering files already deliver the rules.
 
 > [!NOTE]
 > Kiro CLI V1 and V2 do not load `fileMatch` steering files automatically; use `rulebookguard export agents-md` there. Powers are listed for CLI V3. A custom agent reads steering files only if its `resources` include `file://.kiro/steering/**/*.md`.
@@ -933,6 +933,7 @@ Then say "review the questions of the clients rules with me": the agent asks the
 
 | Version | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.20.1  | Update the package and the Claude Code plugin together: hooks read only what each event needs, so they are faster in large rulebooks, and the agents and skills are tuned for Claude Opus 5.6. If you commit the Kiro agents, run `export kiro-agents` again.                                                                                                                                                                                                                                                                                                                                  |
 | 0.20    | Nothing required. New: [flows](#flows) in `docs/flows`, the `flows`, `flow show` and `flow status` commands, the `flows_list`, `flows_show` and `flows_status` MCP tools, flow pages in the site (`--report`), flows in `impact`, and the `flow-map` and `flow-review` skills: update the Claude Code plugin and the Kiro power to get them. Move every rulebookguard you run (CLI, MCP, CI) to 0.20 before committing `flowsDir` or `flowPrefixes`: older versions reject those keys. A rulebook without flows lints as before.                                                               |
 | 0.19    | Update the Claude Code plugin (each scope it is installed in: `claude plugin update rulebookguard@rulebookguard --scope <user\|project>`) and the Kiro power. New: the `rule-implement` skill [implements pending rules](#implementing-pending-rules). A decision is now closed by a later one that names it (`implements D1`).                                                                                                                                                                                                                                                                |
 | 0.18    | Check CI scripts that read the exit code of `lint`: it now exits 2, not 1, when it cannot run (an invalid config, an unknown `--base` ref, `--base` outside a git work tree). Findings still exit 1. New warnings: `deprecated-rule-reference` and `misplaced-marker` (an `@rule` or `@implements` marker in a comment after code is ignored). Deprecated rules no longer need anchors and no longer count toward the anchor budget. `lint --base` ignores a rule change only to its `## Decisions`, its `## Questions for the business`, its evidence, or its status from proposed to active. |
