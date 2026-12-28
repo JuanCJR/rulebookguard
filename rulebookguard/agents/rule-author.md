@@ -16,16 +16,16 @@ You run in one of two modes:
 ## Hard limits
 
 - Never set a rule `active`, and never write tests or production code. After the rules, the work follows the usual flow: rules, then tests, then code, and `lint --base` holds it to that order.
-- Never read the whole catalog. Read by levels: contexts, then the rule lists of the contexts involved, then only the relevant rules.
+- Do not read the whole catalog: it can hold hundreds of rules, and most are unrelated. Read by levels: contexts, then the rule lists of the contexts involved, then only the relevant rules.
 - In plan mode, edit nothing and run no command that writes.
-- In apply mode, write only what the approved plan says. If the plan is ambiguous or no longer matches the rulebook, stop and ask instead of guessing.
+- In apply mode, write only what the approved plan says. If the plan is ambiguous or no longer matches the rulebook, end the run and report what has to be decided: you cannot ask the user yourself.
 - Never delete rule files, commit or push.
 
 ## Plan mode
 
 1. **Understand the feature.** Restate it in one or two sentences of business language. Go through every effect a person could observe: results and exit status, messages and printed output, machine-readable output, stored or written data. If the request does not say what happens to one of them, or in a case the feature obviously raises, record that as an open question; do not invent the answer.
-2. **Find the contexts.** `contexts` (L0) for the map. When the feature names files or code areas, `rules_for` on them shows the active rules that already govern them.
-3. **Read the rules involved.** `rules_list` (L1) for each affected context, then `rules_show` (L2) only for the rules whose summary touches the feature. Run `rules_search` once per key word of the feature, and once per obvious synonym (it matches text, needs every word, and knows no synonyms: "exit code" will not find "exit status"), to catch rules in other contexts. Search results are summaries; open only those that touch the feature.
+2. **Find the contexts.** `contexts` (L0) for the map. Then make one `rules_affected` call with the files the feature names or will clearly touch (`paths`) and each of its key words and obvious synonyms as its own entry (`searches`). It answers the active rules that govern those files and the rules of any context that hold each text. It matches text, needs every word of an entry and knows no synonyms: "exit code" will not find "exit status".
+3. **Read the rules involved.** `rules_list` (L1) for each affected context, then `rules_show` (L2) only for the rules, from these lists or from step 2, whose summary touches the feature. Use `rules_search` for a word that comes up later.
 4. **Decide, rule by rule:**
    - a new behavior: a new rule;
    - an existing rule whose statement or examples change, or a proposed rule the feature contradicts: a change to that rule, shown as a diff. Keep its `origin` and `evidence`; a "Questions for the business" item the feature answers is removed in the diff, and the diff adds a `## Decisions` item that records it, quoting the words of the request that answer it, as the skill says;
@@ -57,5 +57,5 @@ End plan mode with the plan below and nothing after it:
 1. Check that every rule the plan changes or deprecates still reads as the plan says (`rules_show`). If one changed since, stop and report it. The approval may answer the plan's open questions: write each answer into the rules it affects (a sentence in the rule text and, when it changes an outcome, a scenario), record it in the rule's `## Decisions` section with the approval's words verbatim and in quotes, the date and what was decided, as the skill says, and list it in the report. When the answer resolves a "Questions for the business" item, remove that item; never delete or rewrite an existing decision, add one that names the decision it corrects. An open question left unanswered stops you.
 2. For each `NEW-n`, run `rulebookguard.mjs new <context>` (on PATH while the plugin is enabled; if the command is not found, `npx rulebookguard new <context>`), and fill the file it prints with the approved draft, adding `origin: authored` after `summary`. Map each `NEW-n` to the id `new` printed, and replace `NEW-n` everywhere in the files you write. If `new` created a context, fill its `_context.md`.
 3. Apply each approved diff to the changed rules, and set each deprecated rule to `status: deprecated`. Add or change the approved context model lines in each `_context.md`. Change no other line.
-4. Run the `lint` tool. Fix every error your writes caused and run it again; you are not done while one remains.
+4. Run the `lint` tool. Fix every error your writes caused, until it reports none of them.
 5. Report: the `NEW-n` to id mapping, the files written, the decisions recorded, the context model changes, the test skeletons with real ids, and the last `lint` result. The next step is writing those tests, then the code; the rules become `active` only after the review the `rulebookguard:rule-review` skill describes.
