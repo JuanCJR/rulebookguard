@@ -31,7 +31,7 @@ Follow these rules for every rule file, whether a person or an agent writes it, 
 1. A `#` title of a few words.
 2. The full rule in plain sentences: the behavior, its limits and its exceptions. One idea per sentence, active voice, common words.
 3. At least one example as a ` ```gherkin ` scenario (`Given` / `When` / `Then`) with concrete values, or a table. Cover the edge the rule names (the limit, the duplicate, the expired case).
-4. For an extracted rule, a `## Questions for the business` list: what the code does that might be a bug or a technical detail rather than intent, for example "Is the limit of 3 attempts a business rule or a technical value?". Write the heading exactly so: `lint` warns with `open-questions` when an active rule still lists one.
+4. For an extracted rule whose code or tests leave a doubt, a `## Questions for the business` list: what the code does that might be a bug or a technical detail rather than intent, for example "Is the limit of 3 attempts a business rule or a technical value?". Write the heading exactly so: `lint` warns with `open-questions` when an active rule still lists one.
 5. Once a question is answered, a final `## Decisions` section (below).
 
 The "about 20 lines" limit counts the rule itself, not its questions or decisions.

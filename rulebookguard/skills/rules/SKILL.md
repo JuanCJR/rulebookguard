@@ -9,12 +9,14 @@ In this repository the business rules in the rulebook (`rulesDir` in `rulebookgu
 
 Run the rule impact analysis below on every task that plans or changes behavior, small or large, before you plan it. A file-level hook or steering file only covers the files you open; this covers the requirement.
 
+Where a step below gives a `rulebookguard` command and no MCP tool does the same, run it from the shell as `rulebookguard.mjs <command>` (on PATH in Claude Code while the plugin is enabled); if that is not found, as `npx rulebookguard <command>`.
+
 ## 1. Explore
 
 Find the rules the task touches:
 
 - `rules_affected` with the files the task will change and its key words (one text per entry), in one call; or, step by step, the `contexts` tool (L0), then `rules_list` for the contexts involved (L1), then `rules_for` on each file and `rules_search` per key word. Read the relevant rules in full with `rules_show` (L2). From a shell: `rulebookguard affected --path <file> --search <words>`.
-- `rules_search` matches text, needs every word and knows no synonyms: search once per key word and per obvious synonym.
+- `rules_search` matches text, needs every word and knows no synonyms: give each key word and each obvious synonym its own entry in `rules_affected`, or its own search.
 - Pass `rules_for` an absolute file path. If a tool answers that there is no `rulebookguard.config.yaml`, call it again with `project` set to the absolute path of the workspace folder: some clients, such as Kiro, start the server outside the project.
 - Before editing a file, a hook or a steering file may add the active rules anchored to it. When a hook lists rule texts as omitted, read each rule with `rules_show`.
 

@@ -7,6 +7,8 @@ description: How to review whether a rulebookguard flow is closed - read its sta
 
 A feature is done when its flow is closed: every precondition and step is ready, and the E2E test that walks the flow passes. This review tells the user, in their words, how far the flow is from that, and agrees on what is left. Run it in the conversation with the user.
 
+Where a step below gives a `rulebookguard` command and no MCP tool does the same, run it from the shell as `rulebookguard.mjs <command>` (on PATH in Claude Code while the plugin is enabled); if that is not found, as `npx rulebookguard <command>`.
+
 ## 1. Pick the flow
 
 - When the user names a flow id, review it. When they name an epic, find its flows with `rulebookguard flows --epic <KEY>` (or the `flows_list` tool).
@@ -29,7 +31,7 @@ Report the flow state first (closed, failing tests, pending steps, proposed rule
 
 Write what the user does and sees, not selectors or file names; give the file and line in parentheses.
 
-## 4. Check what the pilot showed is easy to miss
+## 4. Check what is easy to miss
 
 - **Seed scenario:** the feature needs a scenario in the QA seed with a user per actor and the configuration of the preconditions. If there is none, say so as a pending item: without it nobody else can run the flow.
 - **One login per actor:** each actor uses its own browser context and user; a shared session breaks when refresh tokens rotate.

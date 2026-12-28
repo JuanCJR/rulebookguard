@@ -9,6 +9,8 @@ A flow is the route, from start to end, that has to work for a feature to be don
 
 Flows live in `flowsDir` (`docs/flows` by default), one Markdown file per flow, with any file name. Run `rulebookguard flows` to list them.
 
+Where a step below gives a `rulebookguard` command and no MCP tool does the same, run it from the shell as `rulebookguard.mjs <command>` (on PATH in Claude Code while the plugin is enabled); if that is not found, as `npx rulebookguard <command>`.
+
 ## 1. Gather the feature
 
 - The goal of the user, in one line: it becomes the `title`.
@@ -66,10 +68,10 @@ test('schedule after a failed attempt', async ({ browser }) => {
 - One `@flow` … `@endflow` region per flow, around the tests that walk it, with a `@step Sn` comment before the code of each step. A step that two tests walk can be marked in both.
 - `lint` reports an `untested-step` error for a step with no `@step` once the flow has a region, and only an `untested-flow` warning before that, so the flow can be written before its test.
 
-What the pilot taught about writing these tests:
+Write these tests so that anyone can run them, as many times as needed:
 
-- **One browser context per actor**, each logging in with its own user. Do not reuse a session across actors: refresh tokens rotate and the second actor logs the first out.
-- **Selectors by role and accessible name**, with the text the user sees (`getByRole('button', { name: 'Assign to me' })`). Read the accessibility tree of the screen and write the test by hand: it was faster and steadier than Playwright's planner and generator.
+- **One browser context per actor**, each logging in with its own user. A session shared across actors breaks when refresh tokens rotate: the second actor logs the first out.
+- **Selectors by role and accessible name**, with the text the user sees (`getByRole('button', { name: 'Assign to me' })`). Read the accessibility tree of the screen and write the test from it, rather than with Playwright's planner and generator, whose tests are less steady.
 - **Idempotent steps**: the test must pass twice in a row on the same seed. Create what it needs with unique names, and never depend on what a previous run left.
 - **Dates relative to today**, in the time zone of the business, never fixed dates.
 - **A seed scenario per feature**: the data the flow starts from (users per actor, the configuration of the preconditions) lives in the QA seed, so anyone can run the flow locally.

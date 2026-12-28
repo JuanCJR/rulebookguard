@@ -7,6 +7,8 @@ description: How to implement the rulebookguard rules that the code does not do 
 
 A reviewed rule says what the business decided; this turns it into tests and code. Work in the conversation with the user, following the order of the `rules` skill: the rule file, then tests tagged with `@rule <ID>` … `@endrule <ID>`, then the code, then `lint`.
 
+Where a step below gives a `rulebookguard` command and no MCP tool does the same, run it from the shell as `rulebookguard.mjs <command>` (on PATH in Claude Code while the plugin is enabled); if that is not found, as `npx rulebookguard <command>`.
+
 ## 1. Pick the scope
 
 The user may start with a shortcut (`/rulebookguard:rule-implement clients` in Claude Code, `/rule-implement` in Kiro) and nothing else.
